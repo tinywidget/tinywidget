@@ -21,19 +21,12 @@ type Text struct {
 	Color     paint.Color // the theme's OnSurface if not set
 	TextAlign TextAlign
 	MaxLines  int // 0 is no limit; text that is cut off ends in "…"
+
+	follower[string]
 }
 
-func (t *Text) Mount() {
-	if t.Value != nil {
-		t.Value.watch(&t.Node, t.MarkLayout)
-	}
-}
-
-func (t *Text) Unmount() {
-	if t.Value != nil {
-		t.Value.unwatch(&t.Node)
-	}
-}
+func (t *Text) Mount()   { t.follow(t.Value, &t.Node, (*Node).MarkLayout) }
+func (t *Text) Unmount() { t.follow(nil, &t.Node, nil) }
 
 func (t *Text) text() string {
 	if t.Value != nil {
@@ -43,6 +36,7 @@ func (t *Text) text() string {
 }
 
 func (t *Text) Layout(c Constraints) Size {
+	t.Mount() // the value may be another one
 	f := t.Theme().Fonts[t.Style]
 	lines, w := 0, 0
 	for rest := t.text(); lines == 0 || rest != ""; {

@@ -2,7 +2,7 @@ package tinywidget
 
 import "tinywidget/paint"
 
-// Icon shows a picture from package icons.
+// Icon shows a picture from package tinywidget/paint/icons.
 type Icon struct {
 	Node
 	Icon  *paint.Icon

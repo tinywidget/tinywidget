@@ -47,8 +47,12 @@ type TextField struct {
 	MaxLength   int            // in characters; 0 is no limit
 	Error       *Value[string] // shown below the field unless it is ""
 	OnChanged   func(string)
-	OnSubmitted func(string) // after the keyboard's Enter key
+	// OnSubmitted is called after the keyboard's Enter key, which puts the
+	// keyboard away. Call Focus in it to keep the keyboard.
+	OnSubmitted func(string)
 
+	follower[string]
+	edits   *TextEditingController // the one that knows this field
 	eye     IconButton
 	visible bool // an obscured text is shown
 	focused bool
@@ -71,14 +75,28 @@ func (t *TextField) ChildCount() int {
 
 func (t *TextField) ChildAt(int) Widget { return &t.eye }
 
-func (t *TextField) Mount() {
+// connect listens to the controller and the error, which may be other ones
+// than before.
+func (t *TextField) connect() {
 	if t.Controller == nil {
 		t.Controller = &TextEditingController{}
 	}
-	t.Controller.field = t
-	if t.Error != nil {
-		t.Error.watch(&t.Node, t.MarkLayout)
+	if t.edits != t.Controller {
+		t.disconnect()
+		t.edits, t.Controller.field = t.Controller, t
 	}
+	t.follow(t.Error, &t.Node, (*Node).MarkLayout)
+}
+
+func (t *TextField) disconnect() {
+	if t.edits != nil && t.edits.field == t { // else another field has it now
+		t.edits.field = nil
+	}
+	t.edits = nil
+}
+
+func (t *TextField) Mount() {
+	t.connect()
 	t.eye.Icon = icons.Visibility
 	t.eye.OnPressed = func() {
 		t.visible = !t.visible
@@ -96,18 +114,23 @@ func (t *TextField) Unmount() {
 	if t.app.focus == t {
 		t.app.Unfocus()
 	}
-	t.Controller.field = nil
-	if t.Error != nil {
-		t.Error.unwatch(&t.Node)
-	}
+	t.disconnect()
+	t.follow(nil, &t.Node, nil)
 }
 
-// Focus brings up the keyboard for this field.
-func (t *TextField) Focus() { t.app.setFocus(t) }
+// Focus brings up the keyboard for this field. The field has to be on a page
+// already: after Push, not before.
+func (t *TextField) Focus() {
+	if t.app == nil {
+		panic("tinywidget: Focus on a TextField that isn't on a page yet")
+	}
+	t.app.setFocus(t)
+}
 
 func (t *TextField) hasError() bool { return t.Error != nil && t.Error.Get() != "" }
 
 func (t *TextField) Layout(c Constraints) Size {
+	t.connect()
 	th := t.Theme()
 	size := Size{c.MaxW, th.FieldHeight}
 	if c.MaxW == Inf {

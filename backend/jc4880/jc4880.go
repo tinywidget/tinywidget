@@ -1,12 +1,11 @@
 //go:build esp32p4
 
 // Package jc4880 runs tinywidget apps on the Guition JC4880P443C: an ESP32-P4
-// with a 480x800 touchscreen. Build with targets/jc4880p443.json, from this
-// module's folder. TinyGo 0.45.0's own target corrupts the heap on this
-// board's chip revision (tinygo-org/tinygo issue 6893).
+// with a 480x800 touchscreen.
 //
-// The display, touch and DMA drivers come from tinygo_gui_playground, which
-// has to be next to this repository.
+// Build with targets/jc4880p443.json, from the folder that holds targets.
+// TinyGo 0.45.0's own target corrupts the heap on this board's chip revision
+// (tinygo-org/tinygo issue 6893).
 package jc4880
 
 import (
@@ -15,10 +14,10 @@ import (
 	"time"
 	"unsafe"
 
-	"tinygo_gui_playground/gt911"
-	"tinygo_gui_playground/p4/dsi"
-	"tinygo_gui_playground/p4/st7701"
-	"tinygo_gui_playground/ppa"
+	"tinywidget/backend/jc4880/internal/dsi"
+	"tinywidget/backend/jc4880/internal/gt911"
+	"tinywidget/backend/jc4880/internal/ppa"
+	"tinywidget/backend/jc4880/internal/st7701"
 
 	"tinywidget/paint"
 )

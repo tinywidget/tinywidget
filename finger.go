@@ -46,6 +46,8 @@ func (a *App) readPointer(now time.Time) {
 		if a.keyboard.up && a.keyboard.slide == slideTime { // not while it slides
 			a.keyboard.pointer(PointerDown, x, y, now)
 		}
+	case down && !f.down && a.snack.at.Contains(p):
+		*f = finger{down: true, start: p} // not for what the message covers
 	case down && !f.down:
 		*f = finger{down: true, start: p, since: now}
 		if a.slide.page == nil { // pages that move can't be tapped

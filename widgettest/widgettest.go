@@ -1,4 +1,13 @@
-// Package widgettest runs a tinywidget app without a screen, for tests.
+// Package widgettest runs a tinywidget app without a screen, for tests:
+//
+//	s := widgettest.NewScreen(480, 800)
+//	app := s.Start(home())
+//	s.Tap(addButton)
+//	s.Wait(time.Second) // until the page is there
+//	app.Type("Milk")
+//	app.Press(tw.KeyEnter)
+//
+// Then look at your data and Values, or at a picture from SavePNG.
 package widgettest
 
 import (
@@ -6,7 +15,9 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"time"
 
+	tw "tinywidget"
 	"tinywidget/paint"
 )
 
@@ -18,6 +29,9 @@ type Screen struct {
 	Shown       int          // frames shown
 	Changed     []paint.Rect // what the app said it changed in the last one
 	front, back []uint16
+
+	app *tw.App // from Start
+	now time.Time
 }
 
 // NewScreen makes a screen whose framebuffers start with garbage, like a

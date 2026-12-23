@@ -133,7 +133,8 @@ DMA wait now do.
 | `scroll` | scroll physics | exists |
 | `paint/icons`, `tools/genfont/icons` | icons and their generator | exists |
 | `backend/desktop` | Ebitengine window | exists |
-| `backend/jc4880` | the Guition board | exists |
+| `backend/jc4880` | the Guition board, with its drivers in `internal` | exists |
+| `backend/jc4880/wifi` | the Wi-Fi test app and its radio; a module of its own, because it needs `tiny_esp_hosted` | exists |
 | `examples/counter` | the smallest app | exists |
 | `examples/elements` | a list with a button in each row | exists |
 | `examples/form` | text fields and the keyboard | exists |
@@ -340,6 +341,27 @@ board, with a real network, and reported that it works. Also tested:
 Memory was the problem here. Every goroutine had a 32 KB stack, which left
 13 KB of heap with Wi-Fi running. The deepest use found was 3.3 KB, without
 real traffic, so the board's target now uses 16 KB. That leaves about 78 KB.
+
+Milestone 6, 2026-12-23. An agent that had not seen the toolkit built a
+shopping list app from the README and `go doc` alone, for the PC and the board
+(built, not flashed). The setup steps worked as written. What it ran into is
+fixed:
+
+- A widget that got another `Value`, such as a used list row, kept following
+  the old one. Widgets now check that in every layout.
+- Taps went through a snack bar to the button below it.
+- A list in a Column without Expanded was invisible, and `Focus` before `Push`
+  crashed without an explanation. Both now stop with a message.
+- `ScrollTo`, `ListView.Item`, `App.OnScreen`, and `Start`, `Tap` and `Wait` in
+  `widgettest` were missing.
+
+Also changed: a value made by `Map` listens to its source only while something
+listens to it, `Listen` returns a function that stops it, and the board's
+drivers are part of the backend. Timing on the board is as in milestones 2 and
+4, still without allocations while scrolling.
+
+Open: a licence for tinywidget itself, and a module path that `go get` finds.
+Both are needed before anyone else can use it from the internet.
 
 ## Risks
 

@@ -1,8 +1,8 @@
 # tinywidget
 
 A UI toolkit for TinyGo on microcontrollers with a touchscreen, using
-Flutter's widget names and layout rules. It is at an early stage: see
-[PLAN.md](PLAN.md) for what is there and what comes next.
+Flutter's widget names and layout rules. The same app runs in a window on a PC
+and on the board.
 
 ```go
 count := tw.NewValue(0)
@@ -13,38 +13,251 @@ page := &tw.Center{Child: &tw.Column{
 		&tw.FilledButton{Label: "Add one", OnPressed: func() { count.Set(count.Get() + 1) }},
 	},
 }}
-err := tw.NewApp(display, touch, page).Run()
 ```
 
 Unlike in Flutter, an app builds its screen once. `count.Set` redraws just the
 text that shows the count.
 
+It is at an early stage, and runs on one board so far: the Guition
+JC4880P443C (ESP32-P4, 480x800), where scrolling and sliding pages keep up
+with the display's 61 frames a second. [PLAN.md](PLAN.md) has the
+measurements, the design and what comes next.
+
 ## Try the examples
 
-`counter`, `elements` (a list with buttons), `form` (text fields and the
-keyboard), `gallery` (all widgets) and `wifi` (shows the networks around and
-joins one).
-
-On a PC:
+You need Go 1.27 and, for the board, TinyGo 0.45. On Linux, the PC window
+also needs [Ebitengine's packages](https://ebitengine.org/en/documents/install.html).
 
     cd backend/desktop
-    go run ./cmd/elements
+    go run ./cmd/gallery
 
-On the Guition JC4880P443C, with `tinygo_gui_playground` next to this
-repository:
+| Example | Shows |
+| --- | --- |
+| `counter` | the smallest app |
+| `elements` | a long list with a button in each row |
+| `form` | text fields and the on-screen keyboard |
+| `gallery` | every widget, pages, dialogs, the dark theme |
+| `wifi` | networks around, joining one; on the PC a pretend radio, password "password" |
+
+On the board:
 
     cd backend/jc4880
-    tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/elements
+    tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/gallery
 
-On the PC, `wifi` uses a pretend radio, whose networks have the password
-"password". On the board it also needs `tiny_esp_hosted` next to this
-repository.
+`wifi` is in `backend/jc4880/wifi` instead; flash it from there with `.` in
+place of `./cmd/gallery`. It needs the ESP-Hosted driver `tiny_esp_hosted`
+next to this repository.
+
+## Your own app
+
+The packages aren't published yet, so `go get` doesn't find them. Put your app
+next to this repository and point to it:
+
+    mkdir myapp && cd myapp
+    go mod init myapp
+    go mod edit -replace tinywidget=../tinywidget
+    go mod edit -replace tinywidget/backend/desktop=../tinywidget/backend/desktop
+    go mod edit -replace tinywidget/backend/jc4880=../tinywidget/backend/jc4880
+
+`app.go` is the app itself:
+
+```go
+package main
+
+import (
+	"strconv"
+
+	tw "tinywidget"
+)
+
+func home() tw.Widget {
+	glasses := tw.NewValue(0)
+	return &tw.Scaffold{
+		AppBar: &tw.AppBar{Title: "Water today"},
+		Body: &tw.Center{Child: &tw.Column{
+			MainAxisSize: tw.MainAxisMin,
+			Spacing:      24,
+			Children: []tw.Widget{
+				&tw.Text{Value: tw.Map(glasses, strconv.Itoa), Style: tw.DisplayLarge},
+				&tw.FilledButton{Label: "One more glass", OnPressed: func() { glasses.Set(glasses.Get() + 1) }},
+			},
+		}},
+	}
+}
+```
+
+`main_pc.go` shows it in a window:
+
+```go
+//go:build !tinygo
+
+package main
+
+import (
+	"log"
+
+	tw "tinywidget"
+	"tinywidget/backend/desktop"
+)
+
+func main() {
+	win := desktop.Open("Water today", 480, 800)
+	if err := win.Run(tw.NewApp(win, win, home())); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`main_board.go` shows it on the board:
+
+```go
+//go:build tinygo
+
+package main
+
+import (
+	"time"
+
+	tw "tinywidget"
+	"tinywidget/backend/jc4880"
+)
+
+func main() {
+	board, err := jc4880.Open()
+	if err == nil {
+		err = tw.NewApp(board, board, home()).Run()
+	}
+	for { // only after an error
+		println(err.Error())
+		time.Sleep(time.Second)
+	}
+}
+```
+
+Then, on the PC:
+
+    go mod tidy
+    go run .
+
+And on the board, which needs a copy of the `targets` folder, because TinyGo's
+own settings for this chip don't work on this board:
+
+    cp -r ../tinywidget/backend/jc4880/targets .
+    tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 .
+
+## How it works
+
+**Layout** is Flutter's: a parent tells its child how big it may be, the child
+picks a size, and the parent decides where it goes. Sizes are in pixels. A Row
+or Column takes all the room along its direction unless `MainAxisSize` is
+`MainAxisMin`.
+
+**Changing content** goes through a `Value`:
+
+| To change | Do |
+| --- | --- |
+| a text, checkbox, switch, progress bar or field error | `Set` the `Value` it was given |
+| whether something is there | put it in a `Visibility` and set its value |
+| the rows of a `ListView` | change your data and `ItemCount`, then call `Refresh` |
+| any other field of a widget, such as a button's `Label` | set it, then call `MarkLayout` on the widget |
+
+A widget can only be in one place at a time.
+
+**Room:** a ListView or SingleChildScrollView in a Column has to be in an
+`Expanded`, or it has no limit to its size, and the app stops with a message.
+A long Text in a Row needs an `Expanded` too, or it pushes what comes after it
+off the screen. Put forms in a SingleChildScrollView: it moves the field you
+type in above the keyboard.
+
+**Pages:** `Push` shows another page and `Pop` goes back; the AppBar of a
+pushed page has a back button. `ShowDialog` and `ShowSnackBar` are there too.
+All are methods of the `App`, which a widget on the screen finds with `App()`:
+
+```go
+page := &tw.Scaffold{AppBar: &tw.AppBar{Title: "Home"}}
+page.Body = &tw.Center{Child: &tw.FilledButton{
+	Label:     "Settings",
+	OnPressed: func() { page.App().Push(settings()) },
+}}
+```
+
+**Goroutines:** widgets and values belong to the goroutine that runs the app.
+Do slow work, such as network requests, in another one, and hand back the
+result with `Post`:
+
+```go
+app := page.App()
+go func() {
+	t, err := readTemperature()
+	app.Post(func() {
+		if err != nil {
+			app.ShowSnackBar(err.Error())
+			return
+		}
+		temperature.Set(t)
+	})
+}()
+```
+
+**Themes:** `app.SetTheme(&tw.Dark)`, or a copy of `tw.Light` with your own
+colours. `paint.Hex(0x6750A4)`, from `tinywidget/paint`, makes a colour.
+
+**Text** can have the characters of ASCII and Latin-1 and `– — ‘ ’ “ ” … • €`.
+Others show as a box.
+
+**Your own widget** embeds `tw.Node` and has a `Layout` method. Add `Paint` to
+draw and `Pointer` to react to touch. [example_test.go](example_test.go) has a
+complete one.
+
+`go doc -all .` lists everything in the toolkit itself. `go doc ./paint/icons`
+lists the icons, and `go doc -all ./paint` has colours and drawing.
+
+## Widgets
+
+| Group | Widgets |
+| --- | --- |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Stack, Visibility |
+| Scrolling | ListView, SingleChildScrollView |
+| Display | Text, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator |
+| Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField |
+| Pages | Scaffold, AppBar, ListTile, AlertDialog |
+
+Differences from Flutter, besides `Value`:
+
+- The rows of a ListView all have the same height.
+- There is no Positioned: in a Stack, use Align or Padding.
+- LinearProgressIndicator counts in percent.
+- Not there yet: images, horizontal scrolling, and a scroll view inside
+  another.
 
 ## Tests
 
+`widgettest` runs an app without a screen, and with a clock of its own:
+
+```go
+func TestAddOne(t *testing.T) {
+	count := tw.NewValue(0)
+	button := &tw.FilledButton{Label: "Add one", OnPressed: func() { count.Set(count.Get() + 1) }}
+	s := widgettest.NewScreen(480, 800)
+	s.Start(&tw.Center{Child: button})
+	s.Tap(button)
+	if count.Get() != 1 {
+		t.Error("a tap did nothing")
+	}
+}
+```
+
+`s.Wait(time.Second)` lets a page slide in, `app.Type` types into the field
+that has the focus, and `s.SavePNG` saves a picture.
+
+The toolkit's own tests:
+
     go test ./...
 
-`widgettest` runs an app without a screen and can save what it shows as a PNG.
+The backends and `tools/genfont` are Go modules of their own; run their tests
+from their folders.
 
-The fonts are the Go fonts (BSD 3-clause) and most icons are Google's Material
-Icons (Apache License 2.0), converted by the programs in `tools/genfont`.
+## Licences
+
+[THIRD_PARTY.md](THIRD_PARTY.md) lists what comes from others: fonts, icons
+and the board's drivers.

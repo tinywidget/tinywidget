@@ -3,6 +3,24 @@
 // Package icons has icons of 32 x 32 pixels. Except for Shift and ShiftLock
 // they are from Google's Material Icons, under the Apache License 2.0
 // (https://www.apache.org/licenses/LICENSE-2.0), converted to bitmaps.
+//
+// There are:
+//
+//   - ArrowBack
+//   - Backspace
+//   - Check
+//   - Close
+//   - ExpandMore
+//   - KeyboardReturn
+//   - Lock
+//   - Refresh
+//   - Shift
+//   - ShiftLock
+//   - Visibility
+//   - Wifi1
+//   - Wifi2
+//   - Wifi3
+//   - Wifi4
 package icons
 
 import "tinywidget/paint"

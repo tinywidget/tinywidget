@@ -98,7 +98,7 @@ func (n *Node) ChildAt(int) Widget { return nil }
 func (n *Node) Size() Size { return n.size }
 
 // Bounds is where the widget is on the screen, or, inside a scroll view, in
-// its contents.
+// its contents. See also App.OnScreen.
 func (n *Node) Bounds() paint.Rect { return n.abs }
 
 // App is the app the widget is in, or nil.

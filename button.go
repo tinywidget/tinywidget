@@ -3,7 +3,8 @@ package tinywidget
 import "tinywidget/paint"
 
 // FilledButton is for a screen's main action. It is greyed out while
-// OnPressed is nil; call MarkPaint after changing that.
+// OnPressed is nil. Call MarkPaint after changing OnPressed, and MarkLayout
+// after changing Label.
 type FilledButton struct {
 	Node
 	Label     string
@@ -62,9 +63,6 @@ func paintButton(c *paint.Canvas, n *Node, label string, back, text paint.Color)
 // press follows a finger on a button. The button is pressed while the finger
 // is on it or close by, and lifting it there counts as a tap.
 type press struct{ pressed bool }
-
-// Pressed reports whether a finger is holding the button down.
-func (p *press) Pressed() bool { return p.pressed }
 
 func (p *press) handle(n *Node, e PointerEvent, tap func()) {
 	if tap == nil {

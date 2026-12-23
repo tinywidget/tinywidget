@@ -85,6 +85,18 @@ func NewApp(d Display, p Pointer, root Widget) *App {
 	return a
 }
 
+// OnScreen is where w is on the screen, also if it is in a scroll view, which
+// may have scrolled it out of sight.
+func (a *App) OnScreen(w Widget) paint.Rect {
+	n := w.Base()
+	for _, v := range a.views {
+		if n.layer == &v.layer {
+			return n.abs.Add(paint.Point{X: v.node.abs.X0, Y: v.node.abs.Y0 - v.offset})
+		}
+	}
+	return n.abs
+}
+
 // Theme returns the app's theme.
 func (a *App) Theme() *Theme { return a.theme }
 

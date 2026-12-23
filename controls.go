@@ -11,15 +11,25 @@ import (
 // Checkbox shows whether something is chosen, and changes it with a tap.
 type Checkbox struct {
 	Node
-	Value     *Value[bool]
-	OnChanged func(bool) // after a tap
+	Value     *Value[bool] // made by the checkbox if nil
+	OnChanged func(bool)   // after a tap
 	press
+	follower[bool]
 }
 
-func (b *Checkbox) Mount()   { b.Value.watch(&b.Node, b.MarkPaint) }
-func (b *Checkbox) Unmount() { b.Value.unwatch(&b.Node) }
+func (b *Checkbox) Mount() {
+	if b.Value == nil {
+		b.Value = NewValue(false)
+	}
+	b.follow(b.Value, &b.Node, (*Node).MarkPaint)
+}
 
-func (b *Checkbox) Layout(Constraints) Size { return Size{64, 64} }
+func (b *Checkbox) Unmount() { b.follow(nil, &b.Node, nil) }
+
+func (b *Checkbox) Layout(Constraints) Size {
+	b.Mount() // the value may be another one
+	return Size{64, 64}
+}
 
 func (b *Checkbox) Pointer(e PointerEvent) { b.handle(&b.Node, e, b.toggle) }
 
@@ -54,15 +64,25 @@ func (b *Checkbox) Paint(c *paint.Canvas) {
 // Switch turns something on or off.
 type Switch struct {
 	Node
-	Value     *Value[bool]
-	OnChanged func(bool) // after a tap
+	Value     *Value[bool] // made by the switch if nil
+	OnChanged func(bool)   // after a tap
 	press
+	follower[bool]
 }
 
-func (s *Switch) Mount()   { s.Value.watch(&s.Node, s.MarkPaint) }
-func (s *Switch) Unmount() { s.Value.unwatch(&s.Node) }
+func (s *Switch) Mount() {
+	if s.Value == nil {
+		s.Value = NewValue(false)
+	}
+	s.follow(s.Value, &s.Node, (*Node).MarkPaint)
+}
 
-func (s *Switch) Layout(Constraints) Size { return Size{76, 64} }
+func (s *Switch) Unmount() { s.follow(nil, &s.Node, nil) }
+
+func (s *Switch) Layout(Constraints) Size {
+	s.Mount() // the value may be another one
+	return Size{76, 64}
+}
 
 func (s *Switch) Pointer(e PointerEvent) { s.handle(&s.Node, e, s.toggle) }
 
@@ -150,12 +170,16 @@ func (p *CircularProgressIndicator) Paint(c *paint.Canvas) {
 type LinearProgressIndicator struct {
 	Node
 	Value *Value[int] // percent
+	follower[int]
 }
 
-func (p *LinearProgressIndicator) Mount()   { p.Value.watch(&p.Node, p.MarkPaint) }
-func (p *LinearProgressIndicator) Unmount() { p.Value.unwatch(&p.Node) }
+func (p *LinearProgressIndicator) Mount()   { p.follow(p.Value, &p.Node, (*Node).MarkPaint) }
+func (p *LinearProgressIndicator) Unmount() { p.follow(nil, &p.Node, nil) }
 
-func (p *LinearProgressIndicator) Layout(c Constraints) Size { return Size{fill(c).W, 8} }
+func (p *LinearProgressIndicator) Layout(c Constraints) Size {
+	p.Mount() // the value may be another one
+	return Size{fill(c).W, 8}
+}
 
 func (p *LinearProgressIndicator) Paint(c *paint.Canvas) {
 	col := &p.Theme().Colors
@@ -192,19 +216,42 @@ type Visibility struct {
 	Node
 	Visible *Value[bool]
 	Child   Widget
-	shown   bool // the child is mounted
+	shown   bool         // the child is mounted
+	follows *Value[bool] // what it listens to
 }
 
 func (v *Visibility) Mount() {
 	v.shown = v.Visible.Get()
-	v.Visible.watch(&v.Node, v.changed)
+	v.listen(v.Visible)
 }
 
-func (v *Visibility) Unmount() { v.Visible.unwatch(&v.Node) }
+func (v *Visibility) Unmount() { v.listen(nil) }
 
-func (v *Visibility) changed() {
+func (v *Visibility) listen(to *Value[bool]) {
+	if v.follows != to {
+		v.move(to)
+	}
+}
+
+// move is apart from listen for the same reason as follower.move.
+func (v *Visibility) move(to *Value[bool]) {
+	if v.follows != nil {
+		v.follows.unwatch(&v.Node)
+	}
+	v.follows = to
+	if to != nil {
+		to.watch(&v.Node, func() {
+			if v.update() {
+				v.markChildren()
+			}
+		})
+	}
+}
+
+// update mounts or unmounts the child. It returns whether it had to.
+func (v *Visibility) update() bool {
 	if v.shown == v.Visible.Get() {
-		return
+		return false
 	}
 	v.shown = !v.shown
 	if v.shown {
@@ -213,7 +260,7 @@ func (v *Visibility) changed() {
 		v.MarkPaint() // what it covered
 		unmount(v.Child)
 	}
-	v.markChildren()
+	return true
 }
 
 func (v *Visibility) ChildCount() int {
@@ -226,6 +273,8 @@ func (v *Visibility) ChildCount() int {
 func (v *Visibility) ChildAt(int) Widget { return v.Child }
 
 func (v *Visibility) Layout(c Constraints) Size {
+	v.listen(v.Visible) // may be another one
+	v.update()
 	if !v.shown {
 		return Size{}
 	}

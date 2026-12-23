@@ -12,7 +12,7 @@ import (
 	"tinywidget/backend/jc4880"
 	"tinywidget/paint"
 
-	"tinygo_gui_playground/p4/dsi"
+	"tinywidget/backend/jc4880/internal/dsi"
 )
 
 // demo is the name of the app that runs, which decides what the finger does.

@@ -4,13 +4,14 @@ import "tinywidget/paint"
 
 // ListView scrolls through rows of equal height. Only the rows on the screen
 // and a few around them exist, so the list can be very long. It takes all the
-// room it can get.
+// room it can get, so in a Column it has to be in an Expanded.
 type ListView struct {
 	Node
 	ItemCount int
 	// ItemBuilder returns the widget for row i. old is nil, or a row that has
-	// scrolled away. Changing old and returning it saves memory; its children
-	// must stay the same ones then. See examples/elements.
+	// scrolled away. Changing old and returning it saves memory. Its Values
+	// may be others then, but its children must stay the same widgets. See
+	// examples/elements.
 	ItemBuilder func(i int, old Widget) Widget
 	ItemExtent  int  // height of a row; the theme's TileHeight if 0
 	Separated   bool // draw a line below each row
@@ -30,6 +31,19 @@ func (l *ListView) Refresh() {
 // Offset is how far the list is scrolled, in pixels. It is less than 0 while
 // the list is pulled past its start.
 func (l *ListView) Offset() int { return l.view.offset }
+
+// ScrollTo moves smoothly until the offset is y, or as close to that as the
+// ends allow. Row i is at i times the height of a row.
+func (l *ListView) ScrollTo(y int) { l.view.pos.ScrollTo(float32(y)) }
+
+// Item returns the widget that shows row i, or nil if there is none now,
+// because the row is too far off the screen.
+func (l *ListView) Item(i int) Widget {
+	if len(l.rows) == 0 || i < 0 || l.view.slots[i%len(l.rows)] != i+1 {
+		return nil
+	}
+	return l.rows[i%len(l.rows)]
+}
 
 func (l *ListView) extent() int {
 	if l.ItemExtent > 0 {
@@ -56,7 +70,7 @@ func (l *ListView) dropRows() {
 }
 
 func (l *ListView) Layout(c Constraints) Size {
-	l.size = fill(c)
+	l.size = viewSize(c)
 	if l.view.resize(l.size, l.extent()) {
 		l.dropRows()
 		l.rows = make([]Widget, len(l.view.slots))
@@ -124,7 +138,7 @@ func (l *ListView) hit(p paint.Point, f *found) {
 
 // SingleChildScrollView scrolls a child that may be taller than the screen.
 // All of the child exists all the time; for many rows, use a ListView. It
-// takes all the room it can get.
+// takes all the room it can get, so in a Column it has to be in an Expanded.
 type SingleChildScrollView struct {
 	Node
 	Child Widget
@@ -133,6 +147,10 @@ type SingleChildScrollView struct {
 
 // Offset is how far the child is scrolled, in pixels.
 func (s *SingleChildScrollView) Offset() int { return s.view.offset }
+
+// ScrollTo moves smoothly until the offset is y, or as close to that as the
+// ends allow.
+func (s *SingleChildScrollView) ScrollTo(y int) { s.view.pos.ScrollTo(float32(y)) }
 
 func (s *SingleChildScrollView) viewport() *viewport { return &s.view }
 
@@ -148,7 +166,7 @@ func (s *SingleChildScrollView) Unmount() {
 
 func (s *SingleChildScrollView) Layout(c Constraints) Size {
 	const tile = 64
-	s.size = fill(c)
+	s.size = viewSize(c)
 	s.view.resize(s.size, tile)
 	s.view.needsLayout = true
 	return s.size
@@ -178,6 +196,15 @@ func (s *SingleChildScrollView) bind(int, int) {}
 func (s *SingleChildScrollView) paint(_ int, clip paint.Rect) { s.app.paint(s.Child, clip) }
 
 func (s *SingleChildScrollView) hit(p paint.Point, f *found) { hit(s.Child, p, f) }
+
+// viewSize is the size of a scroll view, which has to have limits. Without
+// them it would be invisible.
+func viewSize(c Constraints) Size {
+	if c.MaxW == Inf || c.MaxH == Inf {
+		panic("tinywidget: a scroll view has no limit to its size; in a Row or Column, put it in an Expanded")
+	}
+	return Size{c.MaxW, c.MaxH}
+}
 
 // fill is the biggest size c allows, or the smallest where it has no limit.
 func fill(c Constraints) Size {

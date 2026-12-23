@@ -10,7 +10,7 @@ import (
 	"tinywidget/backend/jc4880"
 	"tinywidget/paint"
 
-	"tinygo_gui_playground/p4/dsi"
+	"tinywidget/backend/jc4880/internal/dsi"
 )
 
 // timed is the board's display, noting how long each part of a frame takes.
