@@ -47,7 +47,7 @@ type viewport struct {
 }
 
 func (v *viewport) mount(n *Node, src contents) {
-	if n.layer != &n.app.screen {
+	if n.layer.page == nil {
 		panic("tinywidget: a scroll view inside another is not supported yet")
 	}
 	v.app, v.node, v.src = n.app, n, src
@@ -118,6 +118,9 @@ func (v *viewport) reveal(y0, y1 int) {
 }
 
 func (v *viewport) canScroll() bool { return v.pos.Content > v.pos.View }
+
+// onScreen reports whether the view's page can be seen.
+func (v *viewport) onScreen() bool { return v.node.layer.page.shown }
 
 // tick moves the contents along by dt seconds.
 func (v *viewport) tick(dt float32) {

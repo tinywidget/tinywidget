@@ -15,8 +15,10 @@ import (
 	"tinygo_gui_playground/p4/dsi"
 )
 
-// typing makes the finger type instead of flick.
-var typing bool
+// demo is the name of the app that runs, which decides what the finger does.
+var demo string
+
+type longFrame struct{ step, us int }
 
 // timed is the board's display and a finger that flicks: twice up, twice
 // down, and then a tap on the right side, each in 100 steps.
@@ -27,7 +29,9 @@ type timed struct {
 	total      time.Duration
 	copy       time.Duration // the longest copy
 	step       int
-	late       int  // frames that missed their turn
+	late       int // frames that missed their turn
+	long       int // frames that took more than 16 ms to draw
+	when       []longFrame
 	idle       bool // the last step had nothing to draw
 	last       time.Time
 	touchError int
@@ -36,6 +40,12 @@ type timed struct {
 func (t *timed) Show(changed []paint.Rect) error {
 	d := time.Since(t.began)
 	t.work = max(t.work, d)
+	if d > 16*time.Millisecond {
+		t.long++
+		if len(t.when) < cap(t.when) {
+			t.when = append(t.when, longFrame{t.step, int(d.Microseconds())})
+		}
+	}
 	t.total += d
 	err := t.Board.Show(changed)
 	now := time.Now()
@@ -58,8 +68,13 @@ func (t *timed) Read() (x, y int, down bool, err error) {
 		t.touchError++
 	}
 	t.step++
-	if typing {
+	switch demo {
+	case "form":
 		return t.typeText()
+	case "gallery":
+		if t.step/900%2 == 1 {
+			return t.turnPages()
+		}
 	}
 	n := t.step % 100
 	switch t.step / 100 % 5 {
@@ -86,9 +101,31 @@ func (t *timed) typeText() (x, y int, down bool, err error) {
 	return 0, 0, false, nil
 }
 
+// turnPages opens the gallery's second page, flicks it, goes back, and opens
+// and closes the dialog.
+func (t *timed) turnPages() (x, y int, down bool, err error) {
+	n := t.step % 900
+	down = n%100 < 5
+	switch n / 100 {
+	case 0, 1: // back to the top
+		return 240, 200 + n%100*30, n%100 < 18, nil
+	case 4:
+		return 80, 188, down, nil
+	case 5:
+		return 240, 700 - n%100*30, n%100 < 18, nil
+	case 6:
+		return 30, 40, down, nil
+	case 7:
+		return 216, 188, down, nil
+	case 8:
+		return 172, 465, down, nil
+	}
+	return 0, 0, false, nil
+}
+
 // Main shows root and doesn't return.
 func Main(name string, root tw.Widget) {
-	typing = name == "form"
+	demo = name
 	time.Sleep(2 * time.Second) // let the USB serial port come back
 	println(name + ": start")
 	board, err := jc4880.Open()
@@ -103,6 +140,7 @@ func Main(name string, root tw.Widget) {
 
 func run(board *jc4880.Board, root tw.Widget) error {
 	t := &timed{Board: board}
+	when := make([]longFrame, 0, 12)
 	app := tw.NewApp(t, t, root)
 	t.began = time.Now()
 	if _, err := app.Step(); err != nil {
@@ -111,7 +149,7 @@ func run(board *jc4880.Board, root tw.Widget) error {
 	println("first frame:", t.work.Microseconds(), "us")
 	var before, after runtime.MemStats
 	for {
-		*t = timed{Board: board, step: t.step, last: time.Now(), idle: true}
+		*t = timed{Board: board, step: t.step, last: time.Now(), idle: true, when: when[:0]}
 		stats := app.Stats
 		shown, under := dsi.Stats()
 		runtime.ReadMemStats(&before)
@@ -130,11 +168,15 @@ func run(board *jc4880.Board, root tw.Widget) error {
 		runtime.ReadMemStats(&after)
 		shown2, under2 := dsi.Stats()
 		frames := max(app.Stats.Frames-stats.Frames, 1)
-		println("frames", frames, "of", shown2-shown, "late", t.late,
+		println("frames", frames, "of", shown2-shown, "late", t.late, "long", t.long,
 			"work us: mean", int(t.total.Microseconds())/frames, "worst", t.work.Microseconds(),
 			"copy us", t.copy.Microseconds(),
 			"layer pixels/frame", (app.Stats.LayerPixels-stats.LayerPixels)/frames,
 			"underruns", under2-under, "touch errors", t.touchError,
 			"allocations", after.Mallocs-before.Mallocs, "heap", after.HeapInuse)
+		for _, l := range t.when {
+			print("  step ", l.step%1800, ": ", l.us, " us")
+		}
+		println()
 	}
 }

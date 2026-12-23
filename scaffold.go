@@ -1,6 +1,9 @@
 package tinywidget
 
-import "tinywidget/paint"
+import (
+	"tinywidget/paint"
+	"tinywidget/paint/icons"
+)
 
 // Scaffold is a page: a bar at the top and a body below it. While the
 // keyboard is up, the body gets the room above it.
@@ -40,13 +43,55 @@ func (s *Scaffold) Paint(c *paint.Canvas) {
 	c.Fill(paint.XYWH(0, 0, s.size.W, s.size.H), s.BackgroundColor.Or(s.Theme().Colors.Surface))
 }
 
-// AppBar is the bar at the top of a page.
+// AppBar is the bar at the top of a page. On a page that was pushed it has a
+// button to go back.
 type AppBar struct {
 	Node
-	Title string
+	Title   string
+	Actions []Widget // on the right, such as IconButtons
+
+	back IconButton
 }
 
-func (b *AppBar) Layout(c Constraints) Size { return Size{c.MaxW, b.Theme().AppBarHeight} }
+func (b *AppBar) Mount() {
+	b.back.Icon = icons.ArrowBack
+	b.back.OnPressed = func() { b.app.Pop() }
+}
+
+// hasBack is known once the bar is mounted, before its children are.
+func (b *AppBar) hasBack() bool {
+	return b.layer != nil && b.layer.page != nil && b.layer.page.level > 0
+}
+
+func (b *AppBar) ChildCount() int {
+	if b.hasBack() {
+		return len(b.Actions) + 1
+	}
+	return len(b.Actions)
+}
+
+func (b *AppBar) ChildAt(i int) Widget {
+	if i == len(b.Actions) {
+		return &b.back
+	}
+	return b.Actions[i]
+}
+
+func (b *AppBar) Layout(c Constraints) Size {
+	size := Size{c.MaxW, b.Theme().AppBarHeight}
+	loose := Constraints{0, size.W, 0, size.H}
+	if b.hasBack() {
+		s := LayoutChild(&b.back, loose)
+		PlaceChild(&b.back, 4, (size.H-s.H)/2)
+	}
+	x := size.W - 8
+	for i := len(b.Actions) - 1; i >= 0; i-- {
+		s := LayoutChild(b.Actions[i], loose)
+		x -= s.W
+		PlaceChild(b.Actions[i], x, (size.H-s.H)/2)
+	}
+	return size
+}
 
 func (b *AppBar) Opaque() bool { return true }
 
@@ -54,5 +99,12 @@ func (b *AppBar) Paint(c *paint.Canvas) {
 	t := b.Theme()
 	f := t.Fonts[TitleLarge]
 	c.Fill(paint.XYWH(0, 0, b.size.W, b.size.H), t.Colors.SurfaceContainer)
-	c.Text(f, 24, (b.size.H-f.Height())/2, b.Title, t.Colors.OnSurface)
+	x, right := 24, b.size.W-16
+	if b.hasBack() {
+		x = b.back.size.W + 12
+	}
+	if len(b.Actions) > 0 {
+		right = b.Actions[0].Base().pos.X - 8
+	}
+	oneLine(c, f, x, (b.size.H-f.Height())/2, right-x, b.Title, t.Colors.OnSurface)
 }

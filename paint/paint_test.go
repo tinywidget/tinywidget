@@ -118,3 +118,26 @@ func TestMinus(t *testing.T) {
 		}
 	}
 }
+
+func TestShade(t *testing.T) {
+	const w, h = 9, 3
+	for x0 := range w {
+		for x1 := x0; x1 <= w; x1++ {
+			pix := make([]uint16, w*h)
+			for i := range pix {
+				pix[i] = 0xFFFF
+			}
+			c := paint.NewCanvas(pix, w, h)
+			c.Shade(paint.Rect{X0: x0, Y0: 1, X1: x1, Y1: 2})
+			for i, p := range pix {
+				want := uint16(0xFFFF)
+				if x := i % w; i/w == 1 && x >= x0 && x < x1 {
+					want = 0x7BEF
+				}
+				if p != want {
+					t.Fatalf("%d to %d: pixel %d is %04x, want %04x", x0, x1, i, p, want)
+				}
+			}
+		}
+	}
+}

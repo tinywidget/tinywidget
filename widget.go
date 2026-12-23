@@ -101,6 +101,9 @@ func (n *Node) Size() Size { return n.size }
 // its contents.
 func (n *Node) Bounds() paint.Rect { return n.abs }
 
+// App is the app the widget is in, or nil.
+func (n *Node) App() *App { return n.app }
+
 // Theme is the app's theme. It is only there once the widget is mounted.
 func (n *Node) Theme() *Theme { return n.app.theme }
 
@@ -127,9 +130,10 @@ func (n *Node) markChildren() {
 	}
 }
 
-// layer is a set of pixels that widgets are painted in: the screen, or the
+// layer is a set of pixels that widgets are painted in: a page, or the
 // contents of a scroll view.
 type layer struct {
+	page        *page // nil for a scroll view's contents
 	needsLayout bool
 	bounds      paint.Rect
 	damage      region

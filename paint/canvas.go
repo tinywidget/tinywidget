@@ -3,6 +3,8 @@
 // once for each new corner radius.
 package paint
 
+import "unsafe"
+
 // Color is an RGB565 pixel. The zero Color means "not set", so a widget can
 // tell black from a colour nobody chose. Drawing with it draws nothing.
 type Color uint32
@@ -128,6 +130,29 @@ func (c *Canvas) Fill(r Rect, col Color) {
 		row := c.Pix[y*c.W+r.X0 : y*c.W+r.X1]
 		for i := range row {
 			row[i] = p
+		}
+	}
+}
+
+// Shade darkens a rectangle to half its brightness.
+func (c *Canvas) Shade(r Rect) {
+	r = r.Add(c.Origin).Intersect(c.Clip)
+	for y := r.Y0; y < r.Y1; y++ {
+		row := c.Pix[y*c.W+r.X0 : max(y*c.W+r.X1, y*c.W+r.X0)]
+		// Two pixels at a time, where they are in one word.
+		if len(row) > 0 && uintptr(unsafe.Pointer(&row[0]))%4 != 0 {
+			row[0] = row[0] >> 1 & 0x7BEF
+			row = row[1:]
+		}
+		if len(row)%2 != 0 {
+			last := &row[len(row)-1]
+			*last = *last >> 1 & 0x7BEF
+		}
+		if n := len(row) / 2; n > 0 {
+			words := unsafe.Slice((*uint32)(unsafe.Pointer(&row[0])), n)
+			for i, p := range words {
+				words[i] = p >> 1 & 0x7BEF7BEF
+			}
 		}
 	}
 }

@@ -20,6 +20,10 @@ type ColorScheme struct {
 	SurfaceContainerHighest     paint.Color // text fields
 	Error                       paint.Color
 	Key, KeySpecial             paint.Color // the keyboard's keys
+	Dialog                      paint.Color
+	InverseSurface              paint.Color // snack bars
+	OnInverseSurface            paint.Color
+	Outline                     paint.Color // of an empty checkbox or a switch
 }
 
 // TextRole picks one of the theme's fonts.
@@ -68,6 +72,8 @@ var Light = Theme{
 		OutlineVariant: paint.Hex(0xDDD6E0), ScrollBar: paint.Hex(0xA8A2AD),
 		SurfaceContainerHighest: paint.Hex(0xE6E0E9), Error: paint.Hex(0xB3261E),
 		Key: paint.Hex(0xFFFFFF), KeySpecial: paint.Hex(0xE0D8EA),
+		Dialog: paint.Hex(0xECE6F0), InverseSurface: paint.Hex(0x322F35), OnInverseSurface: paint.Hex(0xF5EFF7),
+		Outline: paint.Hex(0x79747E),
 	},
 	Fonts:        defaultFonts,
 	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
@@ -84,6 +90,8 @@ var Dark = Theme{
 		OutlineVariant: paint.Hex(0x36343B), ScrollBar: paint.Hex(0x7A7580),
 		SurfaceContainerHighest: paint.Hex(0x36343B), Error: paint.Hex(0xF2B8B5),
 		Key: paint.Hex(0x4A4652), KeySpecial: paint.Hex(0x35313C),
+		Dialog: paint.Hex(0x2B2930), InverseSurface: paint.Hex(0xE6E0E9), OnInverseSurface: paint.Hex(0x322F35),
+		Outline: paint.Hex(0x938F99),
 	},
 	Fonts:        defaultFonts,
 	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,

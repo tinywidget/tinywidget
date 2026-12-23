@@ -43,10 +43,14 @@ func (a *App) Type(s string) {
 	}
 }
 
-// Press is Type for keys that aren't characters.
+// Press is Type for keys that aren't characters. Without a focus, KeyEscape
+// goes back a page.
 func (a *App) Press(k Key) {
 	t := a.focus
 	if t == nil {
+		if k == KeyEscape {
+			a.Pop()
+		}
 		return
 	}
 	c := t.Controller
@@ -76,13 +80,16 @@ func lastRune(s string) int  { _, n := utf8.DecodeLastRuneInString(s); return n 
 func (a *App) setInset(h int) {
 	if a.inset != h {
 		a.inset = h
-		insetChanged(a.root)
+		for _, p := range a.pages {
+			insetChanged(p.root)
+		}
 	}
 }
 
 func insetChanged(w Widget) {
-	if s, ok := w.(*Scaffold); ok {
-		s.markChildren()
+	switch w.(type) {
+	case *Scaffold, *dialogHost:
+		w.Base().markChildren()
 	}
 	for i := range w.ChildCount() {
 		insetChanged(w.ChildAt(i))

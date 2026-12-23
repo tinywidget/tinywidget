@@ -308,7 +308,25 @@ The keyboard is part of the toolkit's main package, not a package of its own:
 it needs the app's focus, layers and layout. Tests type every printable ASCII
 character with a simulated finger; nobody has typed on the real screen yet.
 
-If you want Wi-Fi sooner, a plain version of 5 can follow 3.
+Milestone 4, 2026-12-23, `examples/gallery` on the board. A simulated finger
+scrolls, opens a page and goes back, and opens and closes a dialog:
+
+| | |
+| --- | --- |
+| Work per frame while scrolling or sliding, worst | 14 ms, no late frames |
+| Before a page starts to slide in | about 40 ms, once |
+| Before a page starts to slide out | about 25 ms, once |
+| Before a dialog appears | about 50 ms, once |
+| Allocations while scrolling or sliding | 0 |
+
+So movement is smooth, but two limits above are missed: 12 ms of work per
+frame, and a visible change within 2 frames of a tap when that opens a page
+or a dialog.
+
+`App.Push` and `App.Pop` are the Navigator: Flutter's needs a BuildContext,
+which this toolkit doesn't have. A widget reaches its app with `App()`. While
+a page slides, scrolling and spinners on all pages stand still. There is no
+Positioned: in a Stack, Padding and Align do its work.
 
 ## Risks
 

@@ -8,6 +8,10 @@ func (a *App) RepaintAll() {
 		v.mark(v.bounds)
 		v.node.MarkPaint()
 	}
+	for _, p := range a.shown {
+		p.mark(p.bounds)
+		p.stale = true
+	}
 	if k := &a.keyboard; k.app != nil {
 		k.paint(paint.Rect{X1: k.img.W, Y1: k.img.H})
 	}
@@ -44,3 +48,9 @@ func (a *App) OnScreen(w Widget) paint.Rect {
 	}
 	return n.abs
 }
+
+// Shown is how many pages can be seen, and Spare how many layers are unused.
+func (a *App) Shown() int { return len(a.shown) }
+func (a *App) Spare() int { return len(a.spare) }
+
+func (a *App) Sliding() bool { return a.slide.page != nil }

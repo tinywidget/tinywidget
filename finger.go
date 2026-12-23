@@ -48,7 +48,9 @@ func (a *App) readPointer(now time.Time) {
 		}
 	case down && !f.down:
 		*f = finger{down: true, start: p, since: now}
-		hit(a.root, p, &f.found)
+		if a.slide.page == nil { // pages that move can't be tapped
+			hit(a.pages[len(a.pages)-1].root, p, &f.found)
+		}
 		if f.view != nil {
 			if !f.view.canScroll() {
 				f.view = nil
@@ -97,6 +99,19 @@ func (a *App) readPointer(now time.Time) {
 func (f *finger) drag(p paint.Point) {
 	f.dragging, f.target = true, nil
 	f.view.pos.Press(float32(p.Y))
+}
+
+// cancel lets go of what the finger is on. It does nothing more until it
+// lifts, except on the keyboard.
+func (f *finger) cancel() {
+	if f.dragging {
+		f.view.pos.Release()
+	}
+	if f.told {
+		f.told = false
+		f.tell(PointerCancel, f.start)
+	}
+	f.found, f.dragging, f.told = found{}, false, false
 }
 
 func (f *finger) tell(kind PointerKind, p paint.Point) {

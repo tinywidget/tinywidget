@@ -1,0 +1,402 @@
+package tinywidget
+
+import (
+	"time"
+
+	"tinywidget/paint"
+)
+
+// page is a tree of widgets that fills the screen, or a dialog above another
+// page.
+type page struct {
+	layer
+	root  Widget
+	level int  // how many are below it
+	shown bool // some of it can be seen
+	modal bool // a dialog: what is below shows through, darker
+
+	below paint.Image // for a dialog: the picture of what is below it
+	stale bool        // that has to be painted afresh
+}
+
+func (l *layer) shown() bool { return l.page == nil || l.page.shown }
+
+// slideDuration is how long a page takes to come or go, in seconds.
+const slideDuration = 0.25
+
+// slide moves a page in from the right, or out again. The page is painted
+// once, in a layer, and then only copied.
+type slide struct {
+	page    *page // nil if nothing moves
+	img     paint.Image
+	out     bool
+	t       float32 // seconds since it began
+	x       int     // where the page's left side is
+	arrived int     // frames since it is where it is going
+}
+
+// Push shows w on top of the present page. Pop goes back.
+func (a *App) Push(w Widget) {
+	a.leavePage()
+	p := a.addPage(w, false)
+	a.slide = slide{page: p, x: a.screen.bounds.X1}
+	a.updateShown()
+}
+
+// Pop goes back to the page before, or closes the dialog. On the first page it
+// does nothing.
+func (a *App) Pop() {
+	n := len(a.pages) - 1
+	if n == 0 {
+		return
+	}
+	a.leavePage()
+	p := a.pages[n]
+	a.pages[n] = nil
+	a.pages = a.pages[:n]
+	if p.modal {
+		a.dropPage(p)
+		a.screen.mark(a.screen.bounds)
+	} else {
+		a.slide = slide{page: p, out: true}
+	}
+	a.updateShown()
+}
+
+// CanPop reports whether there is a page or dialog that Pop would close.
+func (a *App) CanPop() bool { return len(a.pages) > 1 }
+
+// ShowDialog shows w, usually an *AlertDialog, above the present page until
+// Pop. A tap next to it closes it too.
+func (a *App) ShowDialog(w Widget) {
+	a.leavePage()
+	a.addPage(&dialogHost{Child: w}, true)
+	a.updateShown()
+	a.screen.mark(a.screen.bounds)
+}
+
+// leavePage gets the top page ready for losing its place.
+func (a *App) leavePage() {
+	a.finger.cancel()
+	a.Unfocus()
+	a.endSlide()
+}
+
+func (a *App) addPage(root Widget, modal bool) *page {
+	p := &page{root: root, level: len(a.pages), modal: modal, stale: true}
+	p.layer = layer{page: p, bounds: a.screen.bounds, needsLayout: true}
+	a.pages = append(a.pages, p)
+	mount(a, &p.layer, nil, root)
+	a.updateShown()
+	return p
+}
+
+func (a *App) dropPage(p *page) {
+	unmount(p.root)
+	a.freeLayer(p.below.Pix)
+	p.below = paint.Image{}
+}
+
+// updateShown finds the pages that can be seen now.
+func (a *App) updateShown() {
+	for _, p := range a.shown {
+		p.shown = false
+	}
+	a.shown = a.shown[:0]
+	from := len(a.pages) - 1
+	if a.slide.page != nil && !a.slide.out {
+		from-- // the page that it covers
+	}
+	for from > 0 && a.pages[from].modal {
+		from--
+	}
+	a.shown = append(a.shown, a.pages[max(from, 0):]...)
+	if a.slide.page != nil && a.slide.out {
+		a.shown = append(a.shown, a.slide.page)
+	}
+	for _, p := range a.shown {
+		p.shown = true
+	}
+}
+
+// endSlide puts the moving page where it is going.
+func (a *App) endSlide() {
+	s := a.slide
+	if s.page == nil {
+		return
+	}
+	a.freeLayer(s.img.Pix)
+	a.slide = slide{}
+	if s.out {
+		a.dropPage(s.page)
+	}
+	if s.arrived == 0 {
+		a.screen.mark(a.screen.bounds)
+	}
+	a.updateShown()
+}
+
+func (s *slide) tick(a *App, dt float32) {
+	if s.page == nil {
+		return
+	}
+	w := a.screen.bounds.X1
+	switch s.arrived {
+	case 1:
+		// The last frame is in one framebuffer only. While the layer is still
+		// there, putting it in the other one is cheap.
+		s.arrived = 2
+		if a.screen.damage.n == 0 {
+			a.screen.mark(paint.Rect{X1: 1, Y1: 1})
+		}
+		return
+	case 2:
+		a.endSlide()
+		return
+	}
+	if s.img.Pix == nil {
+		s.img = a.newImage()
+		if s.img.Pix == nil {
+			return
+		}
+		a.render(s.img, s.page, a.screen.bounds)
+		s.page.damage = region{}
+		dt = 0 // that took a while; begin at the beginning
+	}
+	s.t += dt
+	left := max(1-s.t/slideDuration, 0) // slow down towards the end
+	x := int(float32(w) * left * left)
+	if s.out {
+		x = w - x
+	}
+	a.screen.mark(paint.Rect{X0: min(x, s.x), X1: w, Y1: a.screen.bounds.Y1})
+	s.x = x
+	if left == 0 {
+		s.arrived = 1
+	}
+}
+
+// newImage is a layer as big as the screen.
+func (a *App) newImage() paint.Image {
+	w, h := a.screen.bounds.X1, a.screen.bounds.Y1
+	return paint.Image{Pix: a.newLayer(w, h), W: w, H: h}
+}
+
+// render paints part of a page into an image.
+func (a *App) render(img paint.Image, p *page, r paint.Rect) {
+	a.canvas = paint.NewCanvas(img.Pix, img.W, img.H)
+	a.shift = paint.Point{}
+	a.paintPage(p, r)
+	a.blit.Flush(img, r)
+	a.Stats.LayerPixels += r.Area()
+}
+
+// renderBelow paints part of what is below a dialog.
+func (a *App) renderBelow(p *page, r paint.Rect) {
+	a.canvas = paint.NewCanvas(p.below.Pix, p.below.W, p.below.H)
+	a.shift = paint.Point{}
+	a.paintPage(a.pages[p.level-1], r)
+	a.canvas.Clip, a.canvas.Origin = r, paint.Point{}
+	a.canvas.Shade(r)
+	a.blit.Flush(p.below, r)
+	a.Stats.LayerPixels += r.Area()
+}
+
+// collect turns what changed in the pages into what changes on the screen.
+func (a *App) collect() {
+	for i, p := range a.shown {
+		if p.modal && p.stale {
+			p.stale = false
+			if p.below.Pix == nil {
+				p.below = a.newImage()
+			}
+			if p.below.Pix == nil {
+				return
+			}
+			a.renderBelow(p, a.screen.bounds)
+			a.screen.mark(a.screen.bounds)
+		}
+		damage := p.damage
+		p.damage = region{}
+		for _, r := range damage.rects() {
+			switch {
+			case p == a.slide.page:
+				if a.slide.img.Pix != nil {
+					a.render(a.slide.img, p, r)
+				}
+				a.screen.mark(r.Add(paint.Point{X: a.slide.x}))
+			default:
+				// Dialogs above it have a picture of it.
+				for _, q := range a.shown[i+1:] {
+					if q.modal && !q.stale {
+						a.renderBelow(q, r)
+					}
+				}
+				a.screen.mark(r)
+			}
+		}
+	}
+}
+
+// paintPages paints the part of the screen in clip that shows pages.
+func (a *App) paintPages(clip paint.Rect) {
+	s := &a.slide
+	if clip.Empty() {
+		return
+	}
+	top := a.pages[len(a.pages)-1]
+	if s.page == nil {
+		a.paintPage(top, clip)
+		return
+	}
+	if !s.out {
+		top = a.pages[len(a.pages)-2]
+	}
+	under, over := clip, clip
+	under.X1, over.X0 = min(under.X1, s.x), max(over.X0, s.x)
+	if !under.Empty() {
+		a.paintPage(top, under)
+	}
+	if !over.Empty() && s.img.Pix != nil {
+		a.copyTo(over, s.img, over.Add(paint.Point{X: -s.x}))
+	}
+}
+
+// paintPage paints part of a page as if nothing were above it.
+func (a *App) paintPage(p *page, clip paint.Rect) {
+	if p.modal && p.below.Pix != nil {
+		a.copyTo(clip, p.below, clip)
+	} else if o := p.root.Base().opaquer; o == nil || !o.Opaque() {
+		if r := uncovered(p.root, clip, clip); !r.Empty() {
+			a.canvas.Clip, a.canvas.Origin = r, paint.Point{}
+			a.canvas.Fill(r, a.theme.Colors.Surface)
+		}
+	}
+	a.paint(p.root, clip)
+}
+
+// copyTo copies from an image to the canvas.
+func (a *App) copyTo(to paint.Rect, img paint.Image, from paint.Rect) {
+	dst := paint.Image{Pix: a.canvas.Pix, W: a.canvas.W, H: a.canvas.H}
+	if err := a.blit.Copy(dst, to.X0, to.Y0, img, from); err != nil {
+		a.fail(err)
+	}
+}
+
+// dialogHost puts a dialog in the middle of the screen, above the keyboard.
+type dialogHost struct {
+	Node
+	Child Widget
+}
+
+func (d *dialogHost) ChildCount() int    { return 1 }
+func (d *dialogHost) ChildAt(int) Widget { return d.Child }
+
+func (d *dialogHost) Layout(c Constraints) Size {
+	const margin = 32
+	h := c.MaxH - d.app.inset
+	s := LayoutChild(d.Child, Constraints{0, c.MaxW - 2*margin, 0, h - margin})
+	PlaceChild(d.Child, (c.MaxW-s.W)/2, (h-s.H)/2)
+	return Size{c.MaxW, c.MaxH}
+}
+
+// Pointer closes the dialog after a tap next to it.
+func (d *dialogHost) Pointer(e PointerEvent) {
+	if e.Kind == PointerUp {
+		d.app.Pop()
+	}
+}
+
+// AlertDialog is a box with a question or a message, for App.ShowDialog.
+type AlertDialog struct {
+	Node
+	Title   string
+	Text    string
+	Content Widget   // below the text, if set
+	Actions []Widget // usually TextButtons, on the right at the bottom
+
+	body Widget
+	text Text
+}
+
+func (d *AlertDialog) Mount() {
+	col := &Column{MainAxisSize: MainAxisMin, CrossAxisAlignment: CrossAxisStretch, Spacing: 20}
+	if d.Title != "" {
+		col.Children = append(col.Children, &Text{Data: d.Title, Style: TitleLarge})
+	}
+	if d.Text != "" {
+		d.text.Data = d.Text
+		col.Children = append(col.Children, &d.text)
+	}
+	if d.Content != nil {
+		col.Children = append(col.Children, d.Content)
+	}
+	if len(d.Actions) > 0 {
+		col.Children = append(col.Children, &Row{MainAxisAlignment: MainAxisEnd, Children: d.Actions})
+	}
+	d.body = &Padding{Padding: All(28), Child: col}
+}
+
+func (d *AlertDialog) ChildCount() int      { return one(d.body) }
+func (d *AlertDialog) ChildAt(int) Widget   { return d.body }
+func (d *AlertDialog) Pointer(PointerEvent) {} // so that taps don't reach the host
+
+func (d *AlertDialog) Layout(c Constraints) Size {
+	d.text.Color = d.Theme().Colors.OnSurfaceVariant
+	return layoutOnly(d.body, c)
+}
+
+func (d *AlertDialog) Paint(c *paint.Canvas) {
+	c.RRect(paint.XYWH(0, 0, d.size.W, d.size.H), 28, d.Theme().Colors.Dialog)
+}
+
+// snackBar is a short message at the bottom of the screen.
+type snackBar struct {
+	text  string
+	until time.Time
+	new   bool
+	at    paint.Rect
+}
+
+const snackTime = 4 * time.Second
+
+// ShowSnackBar shows a line of text at the bottom of the screen for a few
+// seconds.
+func (a *App) ShowSnackBar(text string) {
+	a.snack.text, a.snack.new = text, true
+}
+
+func (s *snackBar) tick(a *App, now time.Time) {
+	if s.new {
+		s.new = false
+		s.until = now.Add(snackTime)
+		a.screen.mark(s.at)
+		s.at = paint.Rect{}
+	} else if s.text != "" && now.After(s.until) {
+		a.screen.mark(s.at)
+		*s = snackBar{}
+	}
+	if s.text == "" {
+		return
+	}
+	// Stay above the keyboard.
+	bottom := a.screen.bounds.Y1 - a.inset - 16
+	at := paint.Rect{X0: 16, Y0: bottom - 60, X1: a.screen.bounds.X1 - 16, Y1: bottom}
+	if at != s.at {
+		a.screen.mark(s.at)
+		a.screen.mark(at)
+		s.at = at
+	}
+}
+
+func (s *snackBar) draw(a *App, clip paint.Rect) {
+	if s.at.Intersect(clip).Empty() {
+		return
+	}
+	c := &a.canvas
+	c.Clip, c.Origin = clip, paint.Point{}
+	t := a.theme
+	c.RRect(s.at, 8, t.Colors.InverseSurface)
+	f := t.Fonts[BodySmall]
+	oneLine(c, f, s.at.X0+20, (s.at.Y0+s.at.Y1-f.Height())/2, s.at.W()-40, s.text, t.Colors.OnInverseSurface)
+}

@@ -29,14 +29,19 @@ type App struct {
 	display Display
 	blit    Blitter
 	pointer Pointer
-	root    Widget
 	theme   *Theme
 
-	screen layer
-	stale  region // changed in the last frame, so old in the hidden framebuffer
-	views  []*viewport
-	spare  [][]uint16 // memory of layers no longer used
-	err    error
+	screen  screen
+	pages   []*page // the last one is on top
+	shown   []*page // the ones that can be seen, lowest first
+	slide   slide
+	snack   snackBar
+	tickers []ticker
+
+	stale region // changed in the last frame, so old in the hidden framebuffer
+	views []*viewport
+	spare [][]uint16 // memory of layers no longer used
+	err   error
 
 	canvas paint.Canvas // what is being painted in
 	shift  paint.Point  // from the layer being painted to its pixels in canvas
@@ -68,7 +73,7 @@ type App struct {
 // NewApp makes an app that shows root on the whole display, in the Light
 // theme. The pointer may be nil.
 func NewApp(d Display, p Pointer, root Widget) *App {
-	a := &App{display: d, pointer: p, root: root, theme: &Light, Clock: time.Now}
+	a := &App{display: d, pointer: p, theme: &Light, Clock: time.Now}
 	a.blit, _ = d.(Blitter)
 	if a.blit == nil {
 		a.blit = softBlitter{}
@@ -76,8 +81,7 @@ func NewApp(d Display, p Pointer, root Widget) *App {
 	w, h := d.Size()
 	a.screen.bounds = paint.Rect{X1: w, Y1: h}
 	a.screen.mark(a.screen.bounds)
-	a.screen.needsLayout = true
-	mount(a, &a.screen, nil, root)
+	a.addPage(root, false)
 	return a
 }
 
@@ -87,8 +91,11 @@ func (a *App) Theme() *Theme { return a.theme }
 // SetTheme changes the look of the whole app.
 func (a *App) SetTheme(t *Theme) {
 	a.theme = t
-	a.screen.needsLayout = true
-	relayout(a.root)
+	for _, p := range a.pages {
+		p.needsLayout, p.stale = true, true
+		relayout(p.root)
+	}
+	a.endSlide()
 	for _, v := range a.views {
 		v.fillBlank()
 		v.repaint() // lists build and lay out their rows again for this
@@ -158,6 +165,14 @@ func (a *App) Run() error {
 	}
 }
 
+// screen is what has to be redrawn of the display itself.
+type screen struct {
+	bounds paint.Rect
+	damage region
+}
+
+func (s *screen) mark(r paint.Rect) { s.damage.add(r.Intersect(s.bounds)) }
+
 // Step does one round: posted functions, touch, movement, layout, painting.
 // It returns false if nothing on the screen had to change. Run calls it; use
 // it directly where something else owns the main loop.
@@ -172,22 +187,38 @@ func (a *App) Step() (drawn bool, err error) {
 	if a.focus != nil {
 		a.focus.blink(now)
 	}
-	for _, v := range a.views {
-		v.tick(dt)
+	if a.slide.page == nil { // a page that slides is only copied
+		for _, t := range a.tickers {
+			if t.Base().layer.shown() {
+				t.tick(now)
+			}
+		}
+		for _, v := range a.views {
+			if v.onScreen() {
+				v.tick(dt)
+			}
+		}
 	}
+	a.snack.tick(a, now)
 	a.keyboard.tick(now, time.Duration(dt*float32(time.Second)))
-	if a.screen.needsLayout {
-		a.screen.needsLayout = false
-		LayoutChild(a.root, Tight(a.screen.bounds.X1, a.screen.bounds.Y1))
-		locate(a.root, paint.Point{})
+	for _, p := range a.shown {
+		if p.needsLayout {
+			p.needsLayout = false
+			LayoutChild(p.root, Tight(a.screen.bounds.X1, a.screen.bounds.Y1))
+			locate(p.root, paint.Point{})
+		}
 	}
 	for _, v := range a.views {
-		v.prepare()
+		if v.onScreen() {
+			v.prepare()
+		}
 	}
 	if a.revealFocus { // now that everything has its new place
 		a.revealFocus = false
 		a.showFocus()
 	}
+	a.slide.tick(a, dt)
+	a.collect()
 	if a.err != nil || a.screen.damage.n == 0 {
 		return false, a.err
 	}
@@ -198,7 +229,8 @@ func (a *App) Step() (drawn bool, err error) {
 	a.canvas = paint.NewCanvas(a.display.Back(), a.screen.bounds.X1, a.screen.bounds.Y1)
 	a.shift = paint.Point{}
 	for _, r := range a.stale.rects() {
-		a.paint(a.root, a.keyboard.above(r))
+		a.paintPages(a.keyboard.above(r))
+		a.snack.draw(a, r)
 		a.keyboard.draw(&a.canvas, r)
 		a.Stats.Pixels += r.Area()
 	}
@@ -217,26 +249,44 @@ func (a *App) paint(w Widget, clip paint.Rect) {
 	if clip.Empty() {
 		return
 	}
-	if n.painter != nil && !hidden(w, clip) {
-		a.canvas.Clip = clip.Add(a.shift)
-		a.canvas.Origin = paint.Point{X: n.abs.X0 + a.shift.X, Y: n.abs.Y0 + a.shift.Y}
-		n.painter.Paint(&a.canvas)
+	if n.painter != nil {
+		if r := uncovered(w, clip, clip); !r.Empty() {
+			a.canvas.Clip = r.Add(a.shift)
+			a.canvas.Origin = paint.Point{X: n.abs.X0 + a.shift.X, Y: n.abs.Y0 + a.shift.Y}
+			n.painter.Paint(&a.canvas)
+		}
 	}
 	for i := range w.ChildCount() {
 		a.paint(w.ChildAt(i), clip)
 	}
 }
 
-// hidden reports whether an opaque widget inside w covers all of clip.
-func hidden(w Widget, clip paint.Rect) bool {
+// uncovered returns the part of clip that opaque widgets inside w leave for w
+// to paint. Those are looked for within bound only, as nothing is painted
+// outside its parent. It may return too much.
+func uncovered(w Widget, clip, bound paint.Rect) paint.Rect {
 	for i := range w.ChildCount() {
+		if clip.Empty() {
+			break
+		}
 		c := w.ChildAt(i)
 		n := c.Base()
-		if n.abs.Covers(clip) && (n.opaquer != nil && n.opaquer.Opaque() || hidden(c, clip)) {
-			return true
+		r := n.abs.Intersect(bound)
+		if n.opaquer == nil || !n.opaquer.Opaque() {
+			clip = uncovered(c, clip, r)
+			continue
+		}
+		// Cut it off, if a rectangle is left then.
+		if r.X0 <= clip.X0 && r.X1 >= clip.X1 {
+			if r.Y0 <= clip.Y0 {
+				clip.Y0 = max(clip.Y0, r.Y1)
+			}
+			if r.Y1 >= clip.Y1 {
+				clip.Y1 = min(clip.Y1, r.Y0)
+			}
 		}
 	}
-	return false
+	return clip
 }
 
 func (a *App) runPosted() {

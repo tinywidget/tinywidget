@@ -43,7 +43,7 @@ func (r *tester) finger(x, y int, down bool) { r.s.X, r.s.Y, r.s.Down = x, y, do
 func (r *tester) settle() {
 	r.Helper()
 	for range 2000 {
-		if !r.step() {
+		if !r.step() && !r.app.Sliding() {
 			return
 		}
 	}
