@@ -257,7 +257,10 @@ The toolkit's own tests:
 The backends and `tools/genfont` are Go modules of their own; run their tests
 from their folders.
 
-## Licences
+## Licence
+
+Copyright 2026 the tinywidget authors. Licensed under the Apache License,
+Version 2.0, see [LICENSE](LICENSE).
 
 [THIRD_PARTY.md](THIRD_PARTY.md) lists what comes from others: fonts, icons
 and the board's drivers.

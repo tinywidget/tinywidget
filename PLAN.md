@@ -360,8 +360,10 @@ listens to it, `Listen` returns a function that stops it, and the board's
 drivers are part of the backend. Timing on the board is as in milestones 2 and
 4, still without allocations while scrolling.
 
-Open: a licence for tinywidget itself, and a module path that `go get` finds.
-Both are needed before anyone else can use it from the internet.
+tinywidget is under the Apache License 2.0, like the Espressif drivers in it.
+
+Open: a module path that `go get` finds, which is needed before anyone else can
+use it from the internet.
 
 ## Risks
 
