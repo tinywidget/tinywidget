@@ -21,6 +21,7 @@ import "tinywidget/paint"
 //   - ChildCount and ChildAt, if it has children
 //   - Paint, from Painter, if it draws something itself
 //   - Pointer, from PointerHandler, if it reacts to touch
+//   - Opaque, from Opaquer, if it hides everything behind it
 //   - Mount, from Mounter, if it has to prepare, such as listen to a Value
 type Widget interface {
 	// Layout picks a size within c. A widget with children calls LayoutChild
@@ -39,11 +40,19 @@ type Painter interface {
 	Paint(c *paint.Canvas)
 }
 
+// Opaquer is a Painter that can say that it covers its whole rectangle. What
+// is behind it then doesn't have to be painted.
+type Opaquer interface{ Opaque() bool }
+
 // PointerHandler is a widget that reacts to touch.
 type PointerHandler interface{ Pointer(e PointerEvent) }
 
 // Mounter is a widget that is told when it becomes part of an app.
 type Mounter interface{ Mount() }
+
+// Unmounter is a widget that is told when it leaves the app, such as a list
+// row that scrolled away.
+type Unmounter interface{ Unmount() }
 
 // PointerKind says what a finger did.
 type PointerKind uint8
@@ -52,10 +61,12 @@ const (
 	PointerDown PointerKind = iota
 	PointerMove
 	PointerUp
+	PointerCancel // a scroll view took the finger over
 )
 
 // PointerEvent goes to the widget that was under the finger when it landed,
-// until it lifts, even if it has moved away by then.
+// until it lifts, even if it has moved away by then. If the finger starts to
+// scroll instead, the last event is a PointerCancel.
 type PointerEvent struct {
 	Kind PointerKind
 	X, Y int // from the widget's top left
@@ -64,8 +75,10 @@ type PointerEvent struct {
 // Node is the part all widgets share. Embed it by value and leave it alone.
 type Node struct {
 	app     *App
-	parent  *Node
+	layer   *layer // the pixels it is painted in
+	parent  *Node  // nil at the top of a layer
 	painter Painter
+	opaquer Opaquer
 
 	cons        Constraints // that size was the answer to
 	size        Size
@@ -73,7 +86,7 @@ type Node struct {
 	needsLayout bool
 	needsPaint  bool
 
-	abs   paint.Rect // on the screen
+	abs   paint.Rect // in the layer
 	drawn paint.Rect // where it was last painted; empty if never
 }
 
@@ -84,7 +97,8 @@ func (n *Node) ChildAt(int) Widget { return nil }
 // Size is the size the last layout gave the widget.
 func (n *Node) Size() Size { return n.size }
 
-// Bounds is where the widget is on the screen.
+// Bounds is where the widget is on the screen, or, inside a scroll view, in
+// its contents.
 func (n *Node) Bounds() paint.Rect { return n.abs }
 
 // Theme is the app's theme. It is only there once the widget is mounted.
@@ -93,7 +107,7 @@ func (n *Node) Theme() *Theme { return n.app.theme }
 // MarkPaint asks for the widget to be redrawn at its present size.
 func (n *Node) MarkPaint() {
 	if n.app != nil {
-		n.app.mark(n.abs)
+		n.layer.mark(n.abs)
 	}
 }
 
@@ -104,25 +118,49 @@ func (n *Node) MarkLayout() {
 		p.needsLayout = true
 	}
 	if n.app != nil {
-		n.app.needsLayout = true
+		n.layer.needsLayout = true
 	}
 }
 
+// layer is a set of pixels that widgets are painted in: the screen, or the
+// contents of a scroll view.
+type layer struct {
+	needsLayout bool
+	bounds      paint.Rect
+	damage      region
+}
+
+// mark asks for the part of r that is in the layer to be repainted.
+func (l *layer) mark(r paint.Rect) { l.damage.add(r.Intersect(l.bounds)) }
+
 // mount makes w and everything below it part of an app.
-func mount(app *App, parent *Node, w Widget) {
+func mount(app *App, l *layer, parent *Node, w Widget) {
 	n := w.Base()
 	if n.app != nil {
 		panic("tinywidget: a widget is used in two places")
 	}
-	n.app, n.parent = app, parent
+	n.app, n.layer, n.parent = app, l, parent
 	n.painter, _ = w.(Painter)
+	n.opaquer, _ = w.(Opaquer)
+	n.drawn = paint.Rect{}
 	n.needsLayout, n.needsPaint = true, true
 	if m, ok := w.(Mounter); ok {
 		m.Mount()
 	}
 	for i := range w.ChildCount() {
-		mount(app, n, w.ChildAt(i))
+		mount(app, l, n, w.ChildAt(i))
 	}
+}
+
+// unmount takes w and everything below it out of its app.
+func unmount(w Widget) {
+	for i := range w.ChildCount() {
+		unmount(w.ChildAt(i))
+	}
+	if u, ok := w.(Unmounter); ok {
+		u.Unmount()
+	}
+	w.Base().app = nil
 }
 
 // LayoutChild lays w out and returns its size. If nothing in it changed since
@@ -139,15 +177,15 @@ func LayoutChild(w Widget, c Constraints) Size {
 // PlaceChild puts w at x, y in its parent.
 func PlaceChild(w Widget, x, y int) { w.Base().pos = paint.Point{X: x, Y: y} }
 
-// locate finds where w is on the screen after a layout, and marks what has to
+// locate finds where w is in its layer after a layout, and marks what has to
 // be redrawn because it moved, grew, shrank or changed.
 func locate(w Widget, origin paint.Point) {
 	n := w.Base()
 	at := paint.Point{X: origin.X + n.pos.X, Y: origin.Y + n.pos.Y}
 	n.abs = paint.XYWH(at.X, at.Y, n.size.W, n.size.H)
 	if n.painter != nil && (n.needsPaint || n.abs != n.drawn) {
-		n.app.mark(n.drawn)
-		n.app.mark(n.abs)
+		n.layer.mark(n.drawn)
+		n.layer.mark(n.abs)
 		n.drawn = n.abs
 	}
 	n.needsPaint = false
@@ -156,20 +194,37 @@ func locate(w Widget, origin paint.Point) {
 	}
 }
 
-// hit returns the innermost widget at p that reacts to touch, or nil.
-func hit(w Widget, p paint.Point) Widget {
-	if !w.Base().abs.Contains(p) {
-		return nil
+// found is what a finger landed on.
+type found struct {
+	target Widget      // the innermost widget that reacts to touch, or nil
+	shift  paint.Point // from the target's layer to the screen
+	view   *viewport   // the scroll view around it, or nil
+}
+
+// hit looks for what is at p, a position in w's layer. It returns whether it
+// found anything that reacts.
+func hit(w Widget, p paint.Point, f *found) bool {
+	n := w.Base()
+	if !n.abs.Contains(p) {
+		return false
+	}
+	if s, ok := w.(scrollable); ok {
+		v := s.viewport()
+		f.view = v
+		f.shift = paint.Point{X: n.abs.X0, Y: n.abs.Y0 - v.offset}
+		v.src.hit(paint.Point{X: p.X - f.shift.X, Y: p.Y - f.shift.Y}, f)
+		return true
 	}
 	for i := w.ChildCount() - 1; i >= 0; i-- { // the last child is on top
-		if h := hit(w.ChildAt(i), p); h != nil {
-			return h
+		if hit(w.ChildAt(i), p, f) {
+			return true
 		}
 	}
 	if _, ok := w.(PointerHandler); ok {
-		return w
+		f.target = w
+		return true
 	}
-	return nil
+	return false
 }
 
 // one is ChildCount for widgets with an optional child.

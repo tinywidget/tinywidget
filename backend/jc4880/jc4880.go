@@ -18,6 +18,7 @@ import (
 	"tinygo_gui_playground/gt911"
 	"tinygo_gui_playground/p4/dsi"
 	"tinygo_gui_playground/p4/st7701"
+	"tinygo_gui_playground/ppa"
 
 	"tinywidget/paint"
 )
@@ -35,6 +36,7 @@ const (
 type Board struct {
 	video       *dsi.Video
 	front, back []uint16
+	free        []uint16 // PSRAM not handed out yet
 
 	touch *gt911.Device
 	x, y  int
@@ -42,15 +44,17 @@ type Board struct {
 	last  time.Time // of the last report from the touch chip
 }
 
-// Open starts the PSRAM, the display and touch. It takes over the first
-// 1.5 MB of the PSRAM for the framebuffers.
+// Open starts the PSRAM, the display and touch. It takes over the whole PSRAM
+// for the framebuffers and layers.
 func Open() (*Board, error) {
 	if err := startPSRAM(); err != nil {
 		return nil, err
 	}
 	ram := machine.PSRAM()
-	pixels := unsafe.Slice((*uint16)(unsafe.Pointer(&ram[0])), 2*width*height)
-	b := &Board{front: pixels[:width*height], back: pixels[width*height:]}
+	all := unsafe.Slice((*uint16)(unsafe.Pointer(&ram[0])), len(ram)/2)
+	pixels := all[:2*width*height]
+	b := &Board{front: pixels[:width*height], back: pixels[width*height:], free: all[len(pixels):]}
+	ppa.Configure()
 	clear(pixels) // random after power-on
 	writeBack(pixels)
 	if err := b.startDisplay(); err != nil {
@@ -117,7 +121,7 @@ func (b *Board) Back() []uint16   { return b.back }
 // display reads it, and swaps the framebuffers at the start of a frame.
 func (b *Board) Show(changed []paint.Rect) error {
 	for _, r := range changed {
-		writeBack(b.back[r.Y0*width+r.X0 : (r.Y1-1)*width+r.X1])
+		writeBack(span(paint.Image{Pix: b.back, W: width, H: height}, r))
 	}
 	if err := b.video.Show(b.back); err != nil {
 		return err
@@ -144,6 +148,37 @@ func (b *Board) Read() (x, y int, down bool, err error) {
 		b.down = false
 	}
 	return b.x, b.y, b.down, nil
+}
+
+// NewLayer takes memory from the PSRAM. The app keeps layers for later use, so
+// nothing is ever given back.
+func (b *Board) NewLayer(w, h int) []uint16 {
+	const line = 32 // pixels in a cache line, which no two layers may share
+	n := (w*h + line - 1) &^ (line - 1)
+	if n > len(b.free) {
+		return nil
+	}
+	pix := b.free[:w*h]
+	b.free = b.free[n:]
+	return pix
+}
+
+// Flush moves what the CPU drew to the PSRAM, for the DMA to find.
+func (b *Board) Flush(img paint.Image, r paint.Rect) { writeBack(span(img, r)) }
+
+// Copy copies with the 2D-DMA, which goes past the CPU's caches. So whatever
+// the CPU drew there before has to leave the caches first: it would overwrite
+// the copy later, or hide it from the CPU.
+func (b *Board) Copy(dst paint.Image, x, y int, src paint.Image, from paint.Rect) error {
+	under := span(dst, paint.XYWH(x, y, from.W(), from.H()))
+	writeBack(under)
+	machine.CacheInvalidate(uintptr(unsafe.Pointer(&under[0])), uintptr(len(under)*2))
+	return ppa.Copy(ppa.DMA, ppa.Image(dst), x, y, ppa.Image(src), from.X0, from.Y0, from.W(), from.H())
+}
+
+// span is the memory from the first to the last pixel of r.
+func span(img paint.Image, r paint.Rect) []uint16 {
+	return img.Pix[r.Y0*img.W+r.X0 : (r.Y1-1)*img.W+r.X1]
 }
 
 func writeBack(pix []uint16) {

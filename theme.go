@@ -15,6 +15,8 @@ type ColorScheme struct {
 	PrimaryPressed              paint.Color
 	SurfacePressed              paint.Color
 	DisabledSurface, OnDisabled paint.Color
+	OutlineVariant              paint.Color // thin lines
+	ScrollBar                   paint.Color
 }
 
 // TextRole picks one of the theme's fonts.
@@ -37,6 +39,9 @@ type Theme struct {
 	ButtonHeight int
 	ButtonPad    int // left and right of a button's label
 	TouchSlop    int // how far outside a button a finger still counts
+	DragSlop     int // how far a finger moves before it scrolls instead of taps
+	TileHeight   int // of a ListTile and of a ListView's rows
+	TilePad      int
 }
 
 // The sizes of both themes suit about 220 pixels per inch.
@@ -56,9 +61,11 @@ var Light = Theme{
 		SurfaceContainer: paint.Hex(0xF3EDF7), OnSurfaceVariant: paint.Hex(0x49454F),
 		PrimaryPressed: paint.Hex(0x4F378B), SurfacePressed: paint.Hex(0xE8DEF8),
 		DisabledSurface: paint.Hex(0xE3DEE6), OnDisabled: paint.Hex(0xA29DA6),
+		OutlineVariant: paint.Hex(0xDDD6E0), ScrollBar: paint.Hex(0xA8A2AD),
 	},
 	Fonts:        defaultFonts,
 	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
+	DragSlop: 10, TileHeight: 72, TilePad: 20,
 }
 
 var Dark = Theme{
@@ -68,7 +75,9 @@ var Dark = Theme{
 		SurfaceContainer: paint.Hex(0x211F26), OnSurfaceVariant: paint.Hex(0xCAC4D0),
 		PrimaryPressed: paint.Hex(0xB69DF8), SurfacePressed: paint.Hex(0x36313F),
 		DisabledSurface: paint.Hex(0x2B2930), OnDisabled: paint.Hex(0x68646D),
+		OutlineVariant: paint.Hex(0x36343B), ScrollBar: paint.Hex(0x7A7580),
 	},
 	Fonts:        defaultFonts,
 	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
+	DragSlop: 10, TileHeight: 72, TilePad: 20,
 }

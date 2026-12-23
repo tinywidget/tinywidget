@@ -1,0 +1,145 @@
+// Package scroll turns finger movement into a list position: it follows the
+// finger, keeps gliding after a flick, and springs back at the ends. It knows
+// nothing about screens, so it runs and tests the same on a PC.
+package scroll
+
+import "math"
+
+// How it feels. Rates are per second: a value moving with rate r covers 63%
+// of the remaining way in 1/r seconds.
+const (
+	friction     = 2.0    // how fast a glide slows down
+	edgeFriction = 14.0   // the same, once past an end
+	springRate   = 12.0   // how fast it returns from past an end
+	followRate   = 90.0   // smooths the finger's steps; about one frame of lag
+	stretch      = 0.55   // resistance when pulling past an end
+	minSpeed     = 15.0   // px/s; slower than this counts as stopped
+	maxSpeed     = 6000.0 // px/s
+	sampleWindow = 0.08   // seconds of finger movement that set the flick speed
+)
+
+type sample struct{ t, y float32 }
+
+// Scroller holds the position of a list Content pixels tall seen through a
+// window View pixels tall.
+type Scroller struct {
+	Content, View float32
+
+	pos  float32 // top of the window; <0 or >max while past an end
+	vel  float32 // px/s, positive scrolls down the list
+	held bool
+
+	grabPos float32 // unstretched position when the finger landed
+	grabY   float32
+	lastY   float32
+
+	now     float32
+	samples [8]sample // recent finger positions, oldest first
+	n       int
+}
+
+// Offset is the list row of pixels at the top of the window.
+func (s *Scroller) Offset() int { return int(math.Floor(float64(s.pos) + 0.5)) }
+
+// Moving reports whether the picture still changes without a finger.
+func (s *Scroller) Moving() bool { return s.held || s.vel != 0 || s.pos != s.clamp(s.pos) }
+
+func (s *Scroller) max() float32            { return max(s.Content-s.View, 0) }
+func (s *Scroller) clamp(p float32) float32 { return min(max(p, 0), s.max()) }
+
+// Press puts a finger down at y. It also catches a gliding list.
+func (s *Scroller) Press(y float32) {
+	s.held, s.vel = true, 0
+	s.grabY, s.lastY = y, y
+	s.grabPos = s.unband(s.pos)
+	s.n = 0
+	s.record(y)
+}
+
+// Move reports the finger's latest position.
+func (s *Scroller) Move(y float32) {
+	if s.held {
+		s.lastY = y
+		s.record(y)
+	}
+}
+
+// Release lifts the finger, letting the list glide on.
+func (s *Scroller) Release() {
+	if !s.held {
+		return
+	}
+	s.held = false
+	// Speed over the last few samples: one step alone is too noisy.
+	first := s.samples[0]
+	last := s.samples[s.n-1]
+	if dt := last.t - first.t; dt > 0 {
+		s.vel = min(max((first.y-last.y)/dt, -maxSpeed), maxSpeed)
+	}
+}
+
+func (s *Scroller) record(y float32) {
+	// Forget samples that are too old, and make room for the new one.
+	drop := 0
+	for drop < s.n && (s.now-s.samples[drop].t > sampleWindow || s.n-drop == len(s.samples)) {
+		drop++
+	}
+	copy(s.samples[:], s.samples[drop:s.n])
+	s.n -= drop
+	s.samples[s.n] = sample{s.now, y}
+	s.n++
+}
+
+// Step advances time by dt seconds.
+func (s *Scroller) Step(dt float32) {
+	s.now += dt
+	if s.held {
+		target := s.band(s.grabPos + s.grabY - s.lastY)
+		s.pos += (target - s.pos) * approach(followRate, dt)
+		return
+	}
+	s.pos += s.vel * dt
+	edge := s.clamp(s.pos)
+	if s.pos == edge {
+		s.vel -= s.vel * approach(friction, dt)
+	} else {
+		s.vel -= s.vel * approach(edgeFriction, dt)
+		s.pos += (edge - s.pos) * approach(springRate, dt)
+		if abs(edge-s.pos) < 0.5 {
+			s.pos, s.vel = edge, 0
+		}
+	}
+	if abs(s.vel) < minSpeed {
+		s.vel = 0
+	}
+}
+
+// band makes the list resist being pulled past an end: the further, the less
+// it moves.
+func (s *Scroller) band(p float32) float32 {
+	edge := s.clamp(p)
+	over := abs(p-edge) * stretch
+	return edge + sign(p-edge)*s.View*over/(s.View+over)
+}
+
+// unband is the inverse of band.
+func (s *Scroller) unband(p float32) float32 {
+	edge := s.clamp(p)
+	over := min(abs(p-edge), s.View*0.9)
+	return edge + sign(p-edge)*s.View*over/(s.View-over)/stretch
+}
+
+// approach is the fraction of the way covered in dt at the given rate. Using
+// an exponential makes the feel independent of the frame rate.
+func approach(rate, dt float32) float32 {
+	return 1 - float32(math.Exp(float64(-rate*dt)))
+}
+
+func abs(x float32) float32 { return max(x, -x) }
+
+func sign(x float32) float32 {
+	if x < 0 {
+		return -1
+	}
+	return 1
+}

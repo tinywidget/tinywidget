@@ -33,6 +33,8 @@ func (s *Scaffold) Layout(c Constraints) Size {
 	return size
 }
 
+func (s *Scaffold) Opaque() bool { return true }
+
 func (s *Scaffold) Paint(c *paint.Canvas) {
 	c.Fill(paint.XYWH(0, 0, s.size.W, s.size.H), s.BackgroundColor.Or(s.Theme().Colors.Surface))
 }
@@ -44,6 +46,8 @@ type AppBar struct {
 }
 
 func (b *AppBar) Layout(c Constraints) Size { return Size{c.MaxW, b.Theme().AppBarHeight} }
+
+func (b *AppBar) Opaque() bool { return true }
 
 func (b *AppBar) Paint(c *paint.Canvas) {
 	t := b.Theme()

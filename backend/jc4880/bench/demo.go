@@ -1,0 +1,118 @@
+//go:build esp32p4 && demo
+
+// Package bench runs an app on the board: as it is, or, with -tags=demo, with
+// a simulated finger and timing on USB serial.
+package bench
+
+import (
+	"runtime"
+	"time"
+
+	tw "tinywidget"
+	"tinywidget/backend/jc4880"
+	"tinywidget/paint"
+
+	"tinygo_gui_playground/p4/dsi"
+)
+
+// timed is the board's display and a finger that flicks: twice up, twice
+// down, and then a tap on the right side, each in 100 steps.
+type timed struct {
+	*jc4880.Board
+	began      time.Time     // the start of the App.Step
+	work       time.Duration // the longest from there to a finished picture
+	total      time.Duration
+	copy       time.Duration // the longest copy
+	step       int
+	late       int  // frames that missed their turn
+	idle       bool // the last step had nothing to draw
+	last       time.Time
+	touchError int
+}
+
+func (t *timed) Show(changed []paint.Rect) error {
+	d := time.Since(t.began)
+	t.work = max(t.work, d)
+	t.total += d
+	err := t.Board.Show(changed)
+	now := time.Now()
+	if now.Sub(t.last) > 25*time.Millisecond && !t.idle {
+		t.late++
+	}
+	t.last, t.idle = now, false
+	return err
+}
+
+func (t *timed) Copy(dst paint.Image, x, y int, src paint.Image, from paint.Rect) error {
+	start := time.Now()
+	err := t.Board.Copy(dst, x, y, src, from)
+	t.copy = max(t.copy, time.Since(start))
+	return err
+}
+
+func (t *timed) Read() (x, y int, down bool, err error) {
+	if _, _, _, err := t.Board.Read(); err != nil { // so that its time counts
+		t.touchError++
+	}
+	t.step++
+	n := t.step % 100
+	switch t.step / 100 % 5 {
+	case 0, 1:
+		return 240, 700 - n*30, n < 18, nil
+	case 2, 3:
+		return 240, 200 + n*30, n < 18, nil
+	}
+	return 400, 420, n >= 50 && n < 60, nil
+}
+
+// Main shows root and doesn't return.
+func Main(name string, root tw.Widget) {
+	time.Sleep(2 * time.Second) // let the USB serial port come back
+	println(name + ": start")
+	board, err := jc4880.Open()
+	if err == nil {
+		err = run(board, root)
+	}
+	for {
+		println("FAIL", err.Error())
+		time.Sleep(time.Second)
+	}
+}
+
+func run(board *jc4880.Board, root tw.Widget) error {
+	t := &timed{Board: board}
+	app := tw.NewApp(t, t, root)
+	t.began = time.Now()
+	if _, err := app.Step(); err != nil {
+		return err
+	}
+	println("first frame:", t.work.Microseconds(), "us")
+	var before, after runtime.MemStats
+	for {
+		*t = timed{Board: board, step: t.step, last: time.Now(), idle: true}
+		stats := app.Stats
+		shown, under := dsi.Stats()
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		for time.Since(start) < 3*time.Second {
+			t.began = time.Now()
+			drawn, err := app.Step()
+			if err != nil {
+				return err
+			}
+			if !drawn {
+				t.idle = true
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+		runtime.ReadMemStats(&after)
+		shown2, under2 := dsi.Stats()
+		frames := max(app.Stats.Frames-stats.Frames, 1)
+		println("frames", frames, "of", shown2-shown, "late", t.late,
+			"work us: mean", int(t.total.Microseconds())/frames, "worst", t.work.Microseconds(),
+			"copy us", t.copy.Microseconds(),
+			"layer pixels/frame", (app.Stats.LayerPixels-stats.LayerPixels)/frames,
+			"underruns", under2-under, "touch errors", t.touchError,
+			"allocations", after.Mallocs-before.Mallocs, "heap", after.HeapInuse)
+	}
+}

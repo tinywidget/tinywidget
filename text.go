@@ -25,7 +25,13 @@ type Text struct {
 
 func (t *Text) Mount() {
 	if t.Value != nil {
-		t.Value.Listen(t.MarkLayout)
+		t.Value.watch(&t.Node, t.MarkLayout)
+	}
+}
+
+func (t *Text) Unmount() {
+	if t.Value != nil {
+		t.Value.unwatch(&t.Node)
 	}
 }
 

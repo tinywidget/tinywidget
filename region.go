@@ -8,15 +8,20 @@ type region struct {
 	n int
 }
 
-// add includes s. It merges rectangles when painting them as one costs no
-// more than painting them apart, and when there is no room for another.
+// add includes s. It merges rectangles when painting them as one costs less
+// than painting them apart, and when there is no room for another. Ones that
+// only touch stay apart: a scrolling list next to a changed title is best
+// copied by itself.
 func (g *region) add(s paint.Rect) {
 	if s.Empty() {
 		return
 	}
 	for i := 0; i < g.n; i++ {
 		u := g.r[i].Union(s)
-		if u.Area() <= g.r[i].Area()+s.Area() {
+		if g.r[i].Covers(s) {
+			return
+		}
+		if u.Area() < g.r[i].Area()+s.Area() {
 			// The bigger one may now touch others, so add it afresh.
 			g.n--
 			g.r[i] = g.r[g.n]

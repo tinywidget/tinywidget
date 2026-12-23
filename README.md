@@ -19,18 +19,20 @@ err := tw.NewApp(display, touch, page).Run()
 Unlike in Flutter, an app builds its screen once. `count.Set` redraws just the
 text that shows the count.
 
-## Try the counter
+## Try the examples
+
+`counter`, `elements` (a list with buttons) and `gallery` (all widgets).
 
 On a PC:
 
     cd backend/desktop
-    go run ./cmd/counter
+    go run ./cmd/elements
 
 On the Guition JC4880P443C, with `tinygo_gui_playground` next to this
 repository:
 
     cd backend/jc4880
-    tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/counter
+    tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/elements
 
 ## Tests
 

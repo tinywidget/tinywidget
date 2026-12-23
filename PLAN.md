@@ -130,12 +130,13 @@ DMA wait now do.
 | `paint` | canvas, clipping, text, rounded rectangles | exists; icons to come |
 | `paint/fonts`, `tools/genfont` | the fonts and their generator | exists |
 | `widgettest` | a screen in memory, for tests | exists |
-| `scroll` | scroll physics | to move from the playground |
+| `scroll` | scroll physics | exists |
 | `keyboard` | on-screen keyboard and its layouts | to do |
 | `backend/desktop` | Ebitengine window | exists |
-| `backend/jc4880` | the Guition board | exists; 2D-DMA to come |
+| `backend/jc4880` | the Guition board | exists |
 | `examples/counter` | the smallest app | exists |
-| `examples/gallery` | every widget on one scrolling screen | to do |
+| `examples/elements` | a list with a button in each row | exists |
+| `examples/gallery` | every widget on one scrolling screen | exists, grows with the toolkit |
 | `examples/wifi` | the test app | to do |
 
 A backend provides these interfaces:
@@ -149,7 +150,8 @@ type Display interface {
 type Pointer interface{ Read() (x, y int, down bool, err error) }
 ```
 
-Milestone 2 adds a third, for copying layers with DMA.
+A display can also be a `Blitter`, which has memory for layers and copies them
+with DMA. Without one the CPU does that.
 
 The backends are Go modules of their own, so the toolkit itself doesn't pull
 in Ebitengine or P4 code. Examples hold only the screen; each backend has a
@@ -258,8 +260,8 @@ Text, FilledButton, TextButton, Scaffold and AppBar are in milestone 1. Stack
 and Positioned move to 4, where dialogs need them.
 
 Milestone 0, 2026-12-23: display and scanning together pass, see
-`experiments/coexist/README.md`. Joining a real network is still to be tested
-with `experiments/join.sh`.
+`experiments/coexist/README.md`. The user tested joining a real network with
+`experiments/join.sh`, and reported that Wi-Fi works.
 
 Milestone 1, 2026-12-23, `examples/counter` on the board, tapped by a
 simulated finger (`-tags=demo`):
@@ -275,13 +277,29 @@ simulated finger (`-tags=demo`):
 A whole screen takes longer than the 16.4 ms of a frame. So sliding pages and
 the keyboard must be copied from layers, as planned, and not redrawn.
 
+Milestone 2, 2026-12-23, on the board with a simulated finger that flicks:
+
+| | `elements` | `gallery` |
+| --- | --- | --- |
+| Work per frame, mean | 9.8 ms | 10.2 ms |
+| Work per frame, worst after start-up | 12.3 ms | 13.4 ms |
+| Late frames after start-up | 0 | 0 |
+| Allocations while scrolling | 0 | 0 |
+| First frame | 62 ms | 66 ms |
+
+Scrolling runs at the display's full 61 fps, but the worst frames are over the
+12 ms this plan allows. Nearly 10 ms of each is the copy itself. The second
+frame takes 34 ms, because it paints the other framebuffer in full.
+
+Not supported yet: a scroll view inside another, horizontal scrolling, and
+scrolling to a position from code, which the keyboard needs in milestone 3.
+
 If you want Wi-Fi sooner, a plain version of 5 can follow 3.
 
 ## Risks
 
 | Risk | Plan |
 | --- | --- |
-| Joining a network through the port is untested on the board | test it in milestone 0 with `c6test` |
 | Display and Wi-Fi traffic: only scanning is tested so far, not heavy data | repeat the test with real traffic in milestone 5 |
 | Garbage collection pauses cause visible stutter: 2.6 ms with Wi-Fi running | small heap, no per-frame allocation, pixels outside the heap |
 | TinyGo 0.45.0 heap and PSRAM bugs | keep the custom target and the retry until fixed upstream |

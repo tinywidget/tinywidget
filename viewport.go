@@ -1,0 +1,234 @@
+package tinywidget
+
+import (
+	"errors"
+
+	"tinywidget/paint"
+	"tinywidget/scroll"
+)
+
+// ErrLayerMemory means that the display had no memory for a scroll view.
+var ErrLayerMemory = errors.New("tinywidget: no memory left for a layer")
+
+// scrollable is a widget with a viewport.
+type scrollable interface{ viewport() *viewport }
+
+// contents is what a viewport shows a part of.
+type contents interface {
+	arrange()                        // lay out what asked for it
+	bind(tile, slot int)             // get a tile's widgets ready for painting
+	paint(tile int, clip paint.Rect) // paint part of a tile
+	hit(p paint.Point, f *found)     // look for a widget at p in the contents
+}
+
+// viewport shows part of contents that are taller than itself.
+//
+// Painting widgets is slow and copying pixels is fast. So the contents are
+// cut into tiles, bands as wide as the view, which are painted once and then
+// only copied while they scroll. The ring has room for the visible tiles and
+// a few more. Tile t is kept in slot t % slots, where it replaces one that has
+// scrolled far away. So the memory needed doesn't depend on how long the
+// contents are, and the visible part is always at most two unbroken blocks.
+//
+// Widgets in the contents belong to the viewport's own layer. Positions in it
+// count from the top of the contents.
+type viewport struct {
+	layer
+	app    *App
+	node   *Node // the scroll view itself
+	src    contents
+	pos    scroll.Scroller
+	offset int // the contents' position at the top of the view
+	dir    int // the last direction of movement
+
+	tile  int
+	slots []int       // the tile in each slot, plus one; 0 is none
+	ring  paint.Image // the slots, and one more that stays empty
+}
+
+func (v *viewport) mount(n *Node, src contents) {
+	if n.layer != &n.app.screen {
+		panic("tinywidget: a scroll view inside another is not supported yet")
+	}
+	v.app, v.node, v.src = n.app, n, src
+	v.app.views = append(v.app.views, v)
+}
+
+func (v *viewport) unmount() {
+	for i, o := range v.app.views {
+		if o == v {
+			v.app.views = append(v.app.views[:i], v.app.views[i+1:]...)
+			break
+		}
+	}
+	v.app.freeLayer(v.ring.Pix)
+	v.ring, v.slots = paint.Image{}, nil
+}
+
+// resize prepares for a view of size s. It returns whether the slots are new.
+func (v *viewport) resize(s Size, tile int) bool {
+	v.pos.View = float32(s.H)
+	need := (s.H+tile-1)/tile + 3 // one is cut at both ends, two are spare
+	if s.W == v.ring.W && tile == v.tile && need <= len(v.slots) {
+		return false
+	}
+	v.app.freeLayer(v.ring.Pix)
+	h := (need + 1) * tile
+	v.ring = paint.Image{Pix: v.app.newLayer(s.W, h), W: s.W, H: h}
+	v.tile = tile
+	v.slots = make([]int, need)
+	v.fillBlank()
+	return true
+}
+
+func (v *viewport) fillBlank() {
+	if v.ring.Pix == nil {
+		return
+	}
+	c := paint.NewCanvas(v.ring.Pix, v.ring.W, v.ring.H)
+	r := paint.Rect{Y0: len(v.slots) * v.tile, X1: v.ring.W, Y1: v.ring.H}
+	c.Fill(r, v.background())
+	v.app.blit.Flush(v.ring, r)
+}
+
+func (v *viewport) background() paint.Color { return v.app.theme.Colors.Surface }
+
+// setHeight says how tall the contents are.
+func (v *viewport) setHeight(h int) {
+	v.pos.Content = float32(h)
+	v.bounds = paint.Rect{X1: v.node.size.W, Y1: h}
+}
+
+// repaint forgets all painted tiles.
+func (v *viewport) repaint() {
+	clear(v.slots)
+	v.node.MarkPaint()
+}
+
+func (v *viewport) canScroll() bool { return v.pos.Content > v.pos.View }
+
+// tick moves the contents along by dt seconds.
+func (v *viewport) tick(dt float32) {
+	if !v.pos.Moving() {
+		return
+	}
+	v.pos.Step(dt)
+	if at := v.pos.Offset(); at != v.offset {
+		v.dir = 1
+		if at < v.offset {
+			v.dir = -1
+		}
+		v.offset = at
+		v.node.MarkPaint()
+	}
+}
+
+// prepare gets the tiles ready that this frame shows.
+func (v *viewport) prepare() {
+	if v.ring.Pix == nil || v.node.size.H == 0 {
+		return
+	}
+	v.src.arrange()
+
+	// Repaint what changed in tiles that are there already.
+	todo := v.damage
+	v.damage = region{}
+	for _, r := range todo.rects() {
+		for t := r.Y0 / v.tile; t*v.tile < r.Y1; t++ {
+			if v.slots[t%len(v.slots)] == t+1 {
+				v.paint(t, r)
+			}
+		}
+		v.node.layer.mark(r.Add(paint.Point{X: v.node.abs.X0, Y: v.node.abs.Y0 - v.offset}).Intersect(v.node.abs))
+	}
+
+	tiles := (v.bounds.Y1 + v.tile - 1) / v.tile
+	first := max(v.offset, 0) / v.tile
+	last := min((v.offset+v.node.size.H-1)/v.tile, tiles-1)
+	for t := first; t <= last; t++ {
+		v.ensure(t)
+	}
+	// Paint one tile ahead, to spread the work over frames.
+	if v.pos.Moving() {
+		for k := 1; k <= len(v.slots)-(last-first+1); k++ {
+			t := last + k
+			if v.dir < 0 {
+				t = first - k
+			}
+			if t < 0 || t >= tiles || v.ensure(t) {
+				break
+			}
+		}
+	}
+}
+
+// ensure paints tile t unless it is there already.
+func (v *viewport) ensure(t int) (painted bool) {
+	slot := t % len(v.slots)
+	if v.slots[slot] == t+1 {
+		return false
+	}
+	v.src.bind(t, slot)
+	v.damage = region{} // only what bind changed, all in this tile
+	v.paint(t, v.bounds)
+	v.slots[slot] = t + 1
+	return true
+}
+
+// paint paints the part of tile t that is in r.
+func (v *viewport) paint(t int, r paint.Rect) {
+	r = r.Intersect(paint.Rect{Y0: t * v.tile, X1: v.ring.W, Y1: (t + 1) * v.tile})
+	if r.Empty() {
+		return
+	}
+	a := v.app
+	a.canvas = paint.NewCanvas(v.ring.Pix, v.ring.W, v.ring.H)
+	a.shift = paint.Point{Y: (t%len(v.slots) - t) * v.tile}
+	at := r.Add(a.shift)
+	a.canvas.Clip = at
+	a.canvas.Fill(at, v.background())
+	v.src.paint(t, r)
+	a.blit.Flush(v.ring, at)
+	a.Stats.LayerPixels += r.Area()
+}
+
+const barWidth, barGap, barMin = 4, 4, 40
+
+// show copies the visible part of the contents to the screen.
+func (v *viewport) show(c *paint.Canvas) {
+	if v.ring.Pix == nil {
+		return
+	}
+	dst := paint.Image{Pix: c.Pix, W: c.W, H: c.H}
+	ring := len(v.slots) * v.tile
+	x0, x1 := c.Clip.X0-c.Origin.X, c.Clip.X1-c.Origin.X
+	end := c.Clip.Y1 - c.Origin.Y + v.offset
+	for y := c.Clip.Y0 - c.Origin.Y + v.offset; y < end; {
+		from := ring // the empty tile, for past the ends
+		n := min(end-y, v.tile)
+		switch {
+		case y < 0:
+			n = min(n, -y)
+		case y < v.bounds.Y1:
+			from = y % ring
+			n = min(end-y, v.bounds.Y1-y, ring-from)
+		}
+		err := v.app.blit.Copy(dst, c.Clip.X0, y-v.offset+c.Origin.Y, v.ring, paint.Rect{X0: x0, Y0: from, X1: x1, Y1: from + n})
+		if err != nil {
+			v.app.fail(err)
+			return
+		}
+		y += n
+	}
+
+	// The scroll bar gets shorter when pulled past an end.
+	h, total := v.node.size.H, v.bounds.Y1
+	if total <= h {
+		return
+	}
+	size := max(h*h/total, barMin)
+	y := (h - size) * v.offset / (total - h)
+	y0, y1 := min(max(y, 0), h-8), max(min(y+size, h), 8)
+	x := v.node.size.W - barWidth - barGap
+	c.Fill(paint.Rect{X0: x, Y0: y0, X1: x + barWidth, Y1: y1}, v.app.theme.Colors.ScrollBar)
+}

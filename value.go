@@ -1,11 +1,13 @@
 package tinywidget
 
+import "slices"
+
 // Value holds something that changes while the app runs. Widgets showing it
 // redraw when it does. Like widgets, it belongs to the app's goroutine; from
 // another one, set it in a function given to App.Post.
 type Value[T comparable] struct {
 	v         T
-	listeners []func()
+	listeners []listener
 }
 
 // NewValue makes a value that starts as v.
@@ -21,12 +23,24 @@ func (v *Value[T]) Set(to T) {
 	}
 	v.v = to
 	for _, f := range v.listeners {
-		f()
+		f.changed()
 	}
 }
 
+type listener struct {
+	owner   *Node // nil for Listen
+	changed func()
+}
+
 // Listen calls f after every change.
-func (v *Value[T]) Listen(f func()) { v.listeners = append(v.listeners, f) }
+func (v *Value[T]) Listen(f func()) { v.listeners = append(v.listeners, listener{nil, f}) }
+
+// watch is Listen for a widget, until unwatch.
+func (v *Value[T]) watch(n *Node, f func()) { v.listeners = append(v.listeners, listener{n, f}) }
+
+func (v *Value[T]) unwatch(n *Node) {
+	v.listeners = slices.DeleteFunc(v.listeners, func(l listener) bool { return l.owner == n })
+}
 
 // Map returns a value that is always f of v, such as a number as text.
 func Map[T, U comparable](v *Value[T], f func(T) U) *Value[U] {

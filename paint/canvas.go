@@ -83,6 +83,12 @@ func (r Rect) Union(s Rect) Rect {
 // Add moves r by p.
 func (r Rect) Add(p Point) Rect { return Rect{r.X0 + p.X, r.Y0 + p.Y, r.X1 + p.X, r.Y1 + p.Y} }
 
+// Image is a block of pixels, row after row.
+type Image struct {
+	Pix  []uint16
+	W, H int
+}
+
 // Canvas draws into a block of pixels. Positions given to its methods count
 // from Origin, and nothing outside Clip is touched.
 type Canvas struct {

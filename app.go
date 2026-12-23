@@ -27,27 +27,35 @@ type Pointer interface {
 // App shows a tree of widgets on a display.
 type App struct {
 	display Display
+	blit    Blitter
 	pointer Pointer
 	root    Widget
 	theme   *Theme
-	w, h    int
 
-	needsLayout bool
-	damage      region // changed since the last frame
-	stale       region // changed in the last frame, so old in the hidden one
-	canvas      paint.Canvas
+	screen layer
+	stale  region // changed in the last frame, so old in the hidden framebuffer
+	views  []*viewport
+	spare  [][]uint16 // memory of layers no longer used
+	err    error
 
-	down   bool
-	target Widget // gets the pointer's events until it lifts
+	canvas paint.Canvas // what is being painted in
+	shift  paint.Point  // from the layer being painted to its pixels in canvas
+
+	// Clock tells the time. Tests can replace it before the first Step.
+	Clock func() time.Time
+	last  time.Time // of the last Step
+
+	finger finger
 
 	mu     sync.Mutex
 	posted []func()
-	spare  []func()
+	ran    []func() // the slice to use for posted next
 
 	// Stats count since the start.
 	Stats struct {
 		Frames        int // frames drawn
-		Pixels        int // pixels repainted
+		Pixels        int // pixels repainted or copied on the screen
+		LayerPixels   int // pixels painted for scroll views
 		PointerErrors int
 	}
 }
@@ -55,10 +63,16 @@ type App struct {
 // NewApp makes an app that shows root on the whole display, in the Light
 // theme. The pointer may be nil.
 func NewApp(d Display, p Pointer, root Widget) *App {
-	a := &App{display: d, pointer: p, root: root, theme: &Light, needsLayout: true}
-	a.w, a.h = d.Size()
-	a.damage.add(paint.Rect{X1: a.w, Y1: a.h})
-	mount(a, nil, root)
+	a := &App{display: d, pointer: p, root: root, theme: &Light, Clock: time.Now}
+	a.blit, _ = d.(Blitter)
+	if a.blit == nil {
+		a.blit = softBlitter{}
+	}
+	w, h := d.Size()
+	a.screen.bounds = paint.Rect{X1: w, Y1: h}
+	a.screen.mark(a.screen.bounds)
+	a.screen.needsLayout = true
+	mount(a, &a.screen, nil, root)
 	return a
 }
 
@@ -68,18 +82,52 @@ func (a *App) Theme() *Theme { return a.theme }
 // SetTheme changes the look of the whole app.
 func (a *App) SetTheme(t *Theme) {
 	a.theme = t
-	a.needsLayout = true
+	a.screen.needsLayout = true
 	relayout(a.root)
-	a.damage.add(paint.Rect{X1: a.w, Y1: a.h})
+	for _, v := range a.views {
+		v.fillBlank()
+		v.repaint() // lists build and lay out their rows again for this
+		if s, ok := v.src.(*SingleChildScrollView); ok {
+			relayout(s.Child)
+		}
+	}
+	a.screen.mark(a.screen.bounds)
 }
 
-// mark asks for the part of r that is on the screen to be repainted.
-func (a *App) mark(r paint.Rect) { a.damage.add(r.Intersect(paint.Rect{X1: a.w, Y1: a.h})) }
-
+// relayout makes the next layout look at w and everything below it again.
 func relayout(w Widget) {
-	w.Base().needsLayout = true
+	n := w.Base()
+	n.needsLayout, n.needsPaint = true, true
 	for i := range w.ChildCount() {
 		relayout(w.ChildAt(i))
+	}
+}
+
+// newLayer returns memory for a layer, reusing old memory if some fits.
+func (a *App) newLayer(w, h int) []uint16 {
+	for i, pix := range a.spare {
+		if len(pix) >= w*h {
+			a.spare = append(a.spare[:i], a.spare[i+1:]...)
+			return pix
+		}
+	}
+	pix := a.blit.NewLayer(w, h)
+	if pix == nil {
+		a.fail(ErrLayerMemory)
+	}
+	return pix
+}
+
+func (a *App) freeLayer(pix []uint16) {
+	if pix != nil {
+		a.spare = append(a.spare, pix)
+	}
+}
+
+// fail makes Step return err.
+func (a *App) fail(err error) {
+	if a.err == nil {
+		a.err = err
 	}
 }
 
@@ -104,45 +152,59 @@ func (a *App) Run() error {
 	}
 }
 
-// Step does one round: posted functions, touch, layout, painting. It returns
-// false if nothing on the screen had to change. Run calls it; use it directly
-// where something else owns the main loop.
+// Step does one round: posted functions, touch, movement, layout, painting.
+// It returns false if nothing on the screen had to change. Run calls it; use
+// it directly where something else owns the main loop.
 func (a *App) Step() (drawn bool, err error) {
-	a.runPosted()
-	a.readPointer()
+	now := a.Clock()
+	// After a pause, continue where things were instead of jumping ahead.
+	dt := min(float32(now.Sub(a.last).Seconds()), 0.05)
+	a.last = now
 
-	if a.needsLayout {
-		a.needsLayout = false
-		LayoutChild(a.root, Tight(a.w, a.h))
+	a.runPosted()
+	a.readPointer(now)
+	for _, v := range a.views {
+		v.tick(dt)
+	}
+	if a.screen.needsLayout {
+		a.screen.needsLayout = false
+		LayoutChild(a.root, Tight(a.screen.bounds.X1, a.screen.bounds.Y1))
 		locate(a.root, paint.Point{})
 	}
-	if a.damage.n == 0 {
-		return false, nil
+	for _, v := range a.views {
+		v.prepare()
+	}
+	if a.err != nil || a.screen.damage.n == 0 {
+		return false, a.err
 	}
 
 	// The hidden framebuffer missed the last frame's changes, so it needs
 	// those as well as the new ones.
-	a.stale.addAll(&a.damage)
-	a.canvas = paint.NewCanvas(a.display.Back(), a.w, a.h)
+	a.stale.addAll(&a.screen.damage)
+	a.canvas = paint.NewCanvas(a.display.Back(), a.screen.bounds.X1, a.screen.bounds.Y1)
+	a.shift = paint.Point{}
 	for _, r := range a.stale.rects() {
 		a.paint(a.root, r)
 		a.Stats.Pixels += r.Area()
 	}
 	a.Stats.Frames++
-	err = a.display.Show(a.stale.rects())
-	a.stale, a.damage = a.damage, region{}
-	return true, err
+	if a.err == nil {
+		a.err = a.display.Show(a.stale.rects())
+	}
+	a.stale, a.screen.damage = a.screen.damage, region{}
+	return true, a.err
 }
 
+// paint paints the part of w that is in clip, a rectangle in w's layer.
 func (a *App) paint(w Widget, clip paint.Rect) {
 	n := w.Base()
 	clip = clip.Intersect(n.abs)
 	if clip.Empty() {
 		return
 	}
-	if n.painter != nil {
-		a.canvas.Clip = clip
-		a.canvas.Origin = paint.Point{X: n.abs.X0, Y: n.abs.Y0}
+	if n.painter != nil && !hidden(w, clip) {
+		a.canvas.Clip = clip.Add(a.shift)
+		a.canvas.Origin = paint.Point{X: n.abs.X0 + a.shift.X, Y: n.abs.Y0 + a.shift.Y}
 		n.painter.Paint(&a.canvas)
 	}
 	for i := range w.ChildCount() {
@@ -150,44 +212,26 @@ func (a *App) paint(w Widget, clip paint.Rect) {
 	}
 }
 
+// hidden reports whether an opaque widget inside w covers all of clip.
+func hidden(w Widget, clip paint.Rect) bool {
+	for i := range w.ChildCount() {
+		c := w.ChildAt(i)
+		n := c.Base()
+		if n.abs.Covers(clip) && (n.opaquer != nil && n.opaquer.Opaque() || hidden(c, clip)) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) runPosted() {
 	a.mu.Lock()
 	run := a.posted
-	a.posted, a.spare = a.spare[:0], nil
+	a.posted, a.ran = a.ran[:0], nil
 	a.mu.Unlock()
 	for i, f := range run {
 		run[i] = nil
 		f()
 	}
-	a.spare = run
-}
-
-func (a *App) readPointer() {
-	if a.pointer == nil {
-		return
-	}
-	x, y, down, err := a.pointer.Read()
-	if err != nil {
-		a.Stats.PointerErrors++
-		return
-	}
-	kind := PointerMove
-	switch {
-	case down && !a.down:
-		kind = PointerDown
-		a.target = hit(a.root, paint.Point{X: x, Y: y})
-	case !down && a.down:
-		kind = PointerUp
-	case !down:
-		return
-	}
-	a.down = down
-	if a.target == nil {
-		return
-	}
-	abs := a.target.Base().abs
-	a.target.(PointerHandler).Pointer(PointerEvent{kind, x - abs.X0, y - abs.Y0})
-	if kind == PointerUp {
-		a.target = nil
-	}
+	a.ran = run
 }

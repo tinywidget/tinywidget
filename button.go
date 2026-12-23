@@ -73,7 +73,7 @@ func (p *press) handle(n *Node, e PointerEvent, tap func()) {
 	}
 	slop := n.Theme().TouchSlop
 	on := paint.Rect{X0: -slop, Y0: -slop, X1: n.size.W + slop, Y1: n.size.H + slop}.Contains(paint.Point{X: e.X, Y: e.Y})
-	pressed := on && e.Kind != PointerUp && (p.pressed || e.Kind == PointerDown)
+	pressed := on && (e.Kind == PointerDown || e.Kind == PointerMove && p.pressed)
 	tapped := p.pressed && on && e.Kind == PointerUp
 	if pressed != p.pressed {
 		p.pressed = pressed
