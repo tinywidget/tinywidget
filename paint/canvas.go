@@ -1,0 +1,196 @@
+// Package paint draws rectangles, rounded rectangles and text into RGB565
+// pixels. It has no hardware code and allocates nothing while drawing, except
+// once for each new corner radius.
+package paint
+
+// Color is an RGB565 pixel. The zero Color means "not set", so a widget can
+// tell black from a colour nobody chose. Drawing with it draws nothing.
+type Color uint32
+
+const isSet = 1 << 31
+
+// RGB makes a colour from 8-bit channels.
+func RGB(r, g, b uint8) Color {
+	return isSet | Color(r>>3)<<11 | Color(g>>2)<<5 | Color(b>>3)
+}
+
+// Hex makes a colour from a number such as 0x6750A4.
+func Hex(rgb uint32) Color { return RGB(uint8(rgb>>16), uint8(rgb>>8), uint8(rgb)) }
+
+// Set reports whether c is a colour at all.
+func (c Color) Set() bool { return c&isSet != 0 }
+
+// Pixel is the colour as the display wants it.
+func (c Color) Pixel() uint16 { return uint16(c) }
+
+// Or returns c, or other if c is not set.
+func (c Color) Or(other Color) Color {
+	if c.Set() {
+		return c
+	}
+	return other
+}
+
+// Mix blends from c (t = 0) to other (t = 32).
+func (c Color) Mix(other Color, t int) Color {
+	return isSet | Color(blend(c.Pixel(), spread(other.Pixel()), uint32(t)))
+}
+
+// spread moves green to the upper half of 32 bits, which leaves room above
+// each channel to multiply all three at once.
+func spread(p uint16) uint32 { return (uint32(p) | uint32(p)<<16) & 0x07E0F81F }
+
+// blend mixes a colour that has been spread over a pixel; a is 0 to 32.
+func blend(under uint16, over, a uint32) uint16 {
+	u := spread(under)
+	m := (u + ((over-u)*a)>>5) & 0x07E0F81F
+	return uint16(m | m>>16)
+}
+
+// Point is a position in pixels, x to the right and y down.
+type Point struct{ X, Y int }
+
+// Rect covers X0 <= x < X1 and Y0 <= y < Y1.
+type Rect struct{ X0, Y0, X1, Y1 int }
+
+// XYWH makes a rectangle from its top left corner and its size.
+func XYWH(x, y, w, h int) Rect { return Rect{x, y, x + w, y + h} }
+
+func (r Rect) W() int      { return r.X1 - r.X0 }
+func (r Rect) H() int      { return r.Y1 - r.Y0 }
+func (r Rect) Empty() bool { return r.X0 >= r.X1 || r.Y0 >= r.Y1 }
+func (r Rect) Area() int   { return r.W() * r.H() }
+
+func (r Rect) Contains(p Point) bool {
+	return p.X >= r.X0 && p.X < r.X1 && p.Y >= r.Y0 && p.Y < r.Y1
+}
+
+// Covers reports whether all of s is inside r.
+func (r Rect) Covers(s Rect) bool {
+	return s.X0 >= r.X0 && s.X1 <= r.X1 && s.Y0 >= r.Y0 && s.Y1 <= r.Y1
+}
+
+// Intersect is the part both have in common. It may be empty.
+func (r Rect) Intersect(s Rect) Rect {
+	return Rect{max(r.X0, s.X0), max(r.Y0, s.Y0), min(r.X1, s.X1), min(r.Y1, s.Y1)}
+}
+
+// Union is the smallest rectangle around both.
+func (r Rect) Union(s Rect) Rect {
+	return Rect{min(r.X0, s.X0), min(r.Y0, s.Y0), max(r.X1, s.X1), max(r.Y1, s.Y1)}
+}
+
+// Add moves r by p.
+func (r Rect) Add(p Point) Rect { return Rect{r.X0 + p.X, r.Y0 + p.Y, r.X1 + p.X, r.Y1 + p.Y} }
+
+// Canvas draws into a block of pixels. Positions given to its methods count
+// from Origin, and nothing outside Clip is touched.
+type Canvas struct {
+	Pix    []uint16
+	W, H   int
+	Clip   Rect // in pixels of Pix; must lie within it
+	Origin Point
+}
+
+// NewCanvas returns a canvas for all of pix, which is w pixels wide.
+func NewCanvas(pix []uint16, w, h int) Canvas {
+	return Canvas{Pix: pix, W: w, H: h, Clip: Rect{0, 0, w, h}}
+}
+
+// Fill paints a rectangle in one colour.
+func (c *Canvas) Fill(r Rect, col Color) {
+	r = r.Add(c.Origin).Intersect(c.Clip)
+	if r.Empty() || !col.Set() {
+		return
+	}
+	p := col.Pixel()
+	for y := r.Y0; y < r.Y1; y++ {
+		row := c.Pix[y*c.W+r.X0 : y*c.W+r.X1]
+		for i := range row {
+			row[i] = p
+		}
+	}
+}
+
+// RRect paints a rectangle with smooth rounded corners. A radius of more than
+// half the shorter side is reduced to that.
+func (c *Canvas) RRect(r Rect, radius int, col Color) {
+	radius = min(radius, r.W()/2, r.H()/2)
+	if radius <= 0 {
+		c.Fill(r, col)
+		return
+	}
+	if !col.Set() {
+		return
+	}
+	c.Fill(Rect{r.X0 + radius, r.Y0, r.X1 - radius, r.Y0 + radius}, col)
+	c.Fill(Rect{r.X0, r.Y0 + radius, r.X1, r.Y1 - radius}, col)
+	c.Fill(Rect{r.X0 + radius, r.Y1 - radius, r.X1 - radius, r.Y1}, col)
+
+	mask := corner(radius)
+	p, over := col.Pixel(), spread(col.Pixel())
+	at := r.Add(c.Origin)
+	for my := range radius {
+		for _, y := range [2]int{at.Y0 + my, at.Y1 - 1 - my} {
+			if y < c.Clip.Y0 || y >= c.Clip.Y1 {
+				continue
+			}
+			row := c.Pix[y*c.W:][:c.W]
+			for mx, a := range mask[my*radius:][:radius] {
+				if x := at.X0 + mx; x >= c.Clip.X0 && x < c.Clip.X1 {
+					row[x] = cover(row[x], p, over, a)
+				}
+				if x := at.X1 - 1 - mx; x >= c.Clip.X0 && x < c.Clip.X1 {
+					row[x] = cover(row[x], p, over, a)
+				}
+			}
+		}
+	}
+}
+
+func cover(under, p uint16, over uint32, a uint8) uint16 {
+	switch a {
+	case 0:
+		return under
+	case 32:
+		return p
+	}
+	return blend(under, over, uint32(a))
+}
+
+// corners keeps the coverage of the top left corner for each radius used,
+// from 0 to 32. An app uses only a few different ones.
+var corners []cornerMask
+
+type cornerMask struct {
+	radius int
+	a      []uint8
+}
+
+func corner(radius int) []uint8 {
+	for i := range corners {
+		if corners[i].radius == radius {
+			return corners[i].a
+		}
+	}
+	// Count which of 8x8 points in each pixel lie in the circle. Positions
+	// are in sixteenths of a pixel, so that the points have whole numbers.
+	a := make([]uint8, radius*radius)
+	limit := (16 * radius) * (16 * radius)
+	for y := range radius {
+		for x := range radius {
+			n := 0
+			for sy := 1; sy < 16; sy += 2 {
+				for sx := 1; sx < 16; sx += 2 {
+					dx, dy := 16*(radius-x)-sx, 16*(radius-y)-sy
+					if dx*dx+dy*dy <= limit {
+						n++
+					}
+				}
+			}
+			a[y*radius+x] = uint8((n + 1) / 2)
+		}
+	}
+	corners = append(corners, cornerMask{radius, a})
+	return a
+}

@@ -91,7 +91,7 @@ page := &tw.Scaffold{
 		},
 	},
 }
-tw.Run(display, touch, page)
+tw.NewApp(display, touch, page).Run()
 ```
 
 `status.Set("Connected")` marks that one Text dirty. `tw.Builder` covers parts
@@ -101,7 +101,7 @@ but only when its value changes.
 ## How a frame works
 
 1. Read touch, find the widget under the finger, run gestures.
-2. Run functions other goroutines queued with `tw.Post`.
+2. Run functions other goroutines queued with `App.Post`.
 3. Advance animations and scrolling.
 4. Lay out only what was marked dirty.
 5. Paint only the damaged rectangles into the hidden framebuffer.
@@ -112,8 +112,8 @@ but only when its value changes.
 - **Layers:** list rows, the keyboard and sliding pages are drawn once and
   then copied by 2D-DMA. This is what makes the current list smooth.
 - **Text and rounded corners** use precomputed coverage and are blended by the
-  CPU. A widget passes its background colour when it knows it, to avoid
-  reading pixels back from PSRAM.
+  CPU over what is already in the hidden framebuffer. Those pixels were just
+  painted, so they are usually still in the CPU's cache.
 - **Dimming behind dialogs** is drawn once, not blended every frame.
 - **Gestures:** a press belongs to the button until the finger moves past a
   small limit; then the scrolling parent takes it.
@@ -124,36 +124,36 @@ DMA wait now do.
 
 ## Packages
 
-| Package | Contents | Start from |
+| Package | Contents | State |
 | --- | --- | --- |
-| `tinywidget` | widgets, layout, gestures, focus, themes, navigation | new |
-| `paint` | canvas, clipping, text, rounded rectangles, icons | `ui/canvas.go` |
-| `font`, `cmd/genfont` | font format and generator | `cmd/genfont` |
-| `scroll` | scroll physics | exists |
-| `keyboard` | on-screen keyboard and its layouts | new |
-| `backend` | interfaces below, and a CPU version | `ui.Blitter` |
-| `backend/desktop` | Ebitengine window | `cmd/desktop` |
-| `backend/jc4880` | the Guition board: display, touch, 2D-DMA | `p4`, `ppa`, `gt911` |
-| `cmd/gallery` | every widget on one scrolling screen | new |
-| `cmd/wifi` | the test app | new |
+| `tinywidget` | widgets, layout, gestures, themes, the app | started |
+| `paint` | canvas, clipping, text, rounded rectangles | exists; icons to come |
+| `paint/fonts`, `tools/genfont` | the fonts and their generator | exists |
+| `widgettest` | a screen in memory, for tests | exists |
+| `scroll` | scroll physics | to move from the playground |
+| `keyboard` | on-screen keyboard and its layouts | to do |
+| `backend/desktop` | Ebitengine window | exists |
+| `backend/jc4880` | the Guition board | exists; 2D-DMA to come |
+| `examples/counter` | the smallest app | exists |
+| `examples/gallery` | every widget on one scrolling screen | to do |
+| `examples/wifi` | the test app | to do |
 
-A backend provides three small interfaces:
+A backend provides these interfaces:
 
 ```go
 type Display interface {
 	Size() (w, h int)
-	Back() paint.Canvas // the hidden framebuffer
-	Show() error        // swap at the next frame; must yield while waiting
+	Back() []uint16                  // the hidden framebuffer
+	Show(changed []paint.Rect) error // swap at the next frame; yields while waiting
 }
 type Pointer interface{ Read() (x, y int, down bool, err error) }
-type Copier interface { // DMA where there is one, the CPU otherwise
-	Copy(dst paint.Canvas, dx, dy int, src paint.Canvas, sx, sy, w, h int) error
-	Drawn(c paint.Canvas) // the CPU has written c: flush its cache
-}
 ```
 
-The board and desktop backends live in their own modules, so the toolkit
-itself doesn't pull in Ebitengine or P4 code.
+Milestone 2 adds a third, for copying layers with DMA.
+
+The backends are Go modules of their own, so the toolkit itself doesn't pull
+in Ebitengine or P4 code. Examples hold only the screen; each backend has a
+small program in `cmd/` that shows it.
 
 ## Widgets
 
@@ -200,7 +200,7 @@ A label is `Text`, a text box is `TextField`, as in Flutter.
 | Toolkit's SRAM, without framebuffers and layers | at most 64 KB |
 
 These are targets, not measurements. Tests check allocations and painted
-pixels on the PC; `cmd/gallery` reports frame times on the board.
+pixels on the PC; `examples/gallery` reports frame times on the board.
 
 **For the S31:** its PSRAM may well be slower for us than the P4's. If a copy
 took twice as long, the 9.3 ms one would become about 19 ms and miss 60 fps.
@@ -215,7 +215,7 @@ Two precautions:
 The S31 also has SIMD instructions. TinyGo doesn't generate them, so they
 would need assembly, and the plan doesn't count on them.
 
-## Test app: `cmd/wifi`
+## Test app: `examples/wifi`
 
 | Screen | Contents |
 | --- | --- |
@@ -228,7 +228,7 @@ Rows come from `Host.Scan`, joining uses `Host.Connect`, and `ConnectError`
 reasons become plain messages such as "Wrong password?".
 
 - **Goroutines:** the radio work runs in its own goroutine and reports with
-  `tw.Post`. UI code never waits for the C6.
+  `App.Post`. UI code never waits for the C6.
 - **IP address:** the port moves Ethernet frames but has no TCP/IP stack. Use
   `soypat/lneto` (BSD licence), which TinyGo's own `espradio` uses, for DHCP.
   A DNS lookup then proves the connection works.
@@ -248,14 +248,32 @@ Each ends with something to try on the board and the desktop.
 | 1 | Core: tree, layout, damage, Text, buttons, `Value`, both backends | a counter app runs on both; pressing repaints only the button and number |
 | 2 | Scrolling and layers: ListView, ListTile, SingleChildScrollView | matches today's list, with buttons inside rows |
 | 3 | TextField and keyboard | every printable ASCII character typed with a finger |
-| 4 | Navigator, dialogs, SnackBar, progress, Checkbox, Switch, themes | `cmd/gallery` meets the limits above |
-| 5 | `cmd/wifi` | joins your network, shows an IP address, handles a wrong password and a lost connection |
+| 4 | Navigator, dialogs, SnackBar, progress, Checkbox, Switch, themes | `examples/gallery` meets the limits above |
+| 5 | `examples/wifi` | joins your network, shows an IP address, handles a wrong password and a lost connection |
 | 6 | API review, docs, examples, licences | someone else can build a small app from the README |
 | 7 | S31 backend | starts when TinyGo has a target and there is a board |
+
+Row, Column, Expanded, Spacer, Padding, Align, Center, SizedBox, Container,
+Text, FilledButton, TextButton, Scaffold and AppBar are in milestone 1. Stack
+and Positioned move to 4, where dialogs need them.
 
 Milestone 0, 2026-12-23: display and scanning together pass, see
 `experiments/coexist/README.md`. Joining a real network is still to be tested
 with `experiments/join.sh`.
+
+Milestone 1, 2026-12-23, `examples/counter` on the board, tapped by a
+simulated finger (`-tags=demo`):
+
+| | |
+| --- | --- |
+| Drawing a frame after a tap | at most 1.8 ms |
+| Pixels repainted | about 15,000 of 384,000 |
+| Drawing the whole screen | 22 to 26 ms |
+| Allocations per second | 0 |
+| Heap in use | 36 KB |
+
+A whole screen takes longer than the 16.4 ms of a frame. So sliding pages and
+the keyboard must be copied from layers, as planned, and not redrawn.
 
 If you want Wi-Fi sooner, a plain version of 5 can follow 3.
 
