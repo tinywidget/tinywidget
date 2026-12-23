@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // FilledButton is for a screen's main action. It is greyed out while
 // OnPressed is nil. Call MarkPaint after changing OnPressed, and MarkLayout

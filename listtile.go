@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // ListTile is a row with one or two lines of text and room for a widget on
 // each side.

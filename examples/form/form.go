@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	tw "tinywidget"
+	tw "github.com/tinywidget/tinywidget"
 )
 
 // New builds the app's screen.

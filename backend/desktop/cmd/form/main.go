@@ -6,9 +6,9 @@ package main
 import (
 	"log"
 
-	tw "tinywidget"
-	"tinywidget/backend/desktop"
-	"tinywidget/examples/form"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/desktop"
+	"github.com/tinywidget/tinywidget/examples/form"
 )
 
 func main() {

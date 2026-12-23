@@ -11,8 +11,8 @@ package main
 import (
 	"time"
 
-	"tinywidget/backend/jc4880"
-	"tinywidget/examples/counter"
+	"github.com/tinywidget/tinywidget/backend/jc4880"
+	"github.com/tinywidget/tinywidget/examples/counter"
 )
 
 func main() {

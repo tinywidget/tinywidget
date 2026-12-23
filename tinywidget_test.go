@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	tw "tinywidget"
-	"tinywidget/paint"
-	"tinywidget/widgettest"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/widgettest"
 )
 
 func box(w, h int) *tw.SizedBox { return &tw.SizedBox{Width: w, Height: h} }

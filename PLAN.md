@@ -362,8 +362,11 @@ drivers are part of the backend. Timing on the board is as in milestones 2 and
 
 tinywidget is under the Apache License 2.0, like the Espressif drivers in it.
 
-Open: a module path that `go get` finds, which is needed before anyone else can
-use it from the internet.
+The module is `github.com/tinywidget/tinywidget`. The backends are modules of
+their own in the same repository, so a release needs a tag for each:
+`v0.1.0`, `backend/desktop/v0.1.0` and `backend/jc4880/v0.1.0`. Their `go.mod`
+files name the toolkit version they need; the `replace` lines there only count
+inside this repository.
 
 ## Risks
 

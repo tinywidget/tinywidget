@@ -3,8 +3,8 @@ package tinywidget
 import (
 	"time"
 
-	"tinywidget/paint"
-	"tinywidget/paint/icons"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/icons"
 )
 
 // Each row of a keyboard page is a string with one character for each key.

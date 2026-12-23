@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/examples/gallery"
-	"tinywidget/widgettest"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/examples/gallery"
+	"github.com/tinywidget/tinywidget/widgettest"
 )
 
 func TestGalleryPages(t *testing.T) {

@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // TextAlign places lines within the text's width.
 type TextAlign uint8

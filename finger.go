@@ -3,7 +3,7 @@ package tinywidget
 import (
 	"time"
 
-	"tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 // pressDelay is how long a finger rests on something in a scroll view before

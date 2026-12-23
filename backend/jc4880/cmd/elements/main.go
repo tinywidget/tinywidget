@@ -9,8 +9,8 @@
 package main
 
 import (
-	"tinywidget/backend/jc4880/bench"
-	"tinywidget/examples/elements"
+	"github.com/tinywidget/tinywidget/backend/jc4880/bench"
+	"github.com/tinywidget/tinywidget/examples/elements"
 )
 
 func main() { bench.Main("elements", elements.New()) }

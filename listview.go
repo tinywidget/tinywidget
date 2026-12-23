@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // ListView scrolls through rows of equal height. Only the rows on the screen
 // and a few around them exist, so the list can be very long. It takes all the

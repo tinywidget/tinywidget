@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/paint"
-	"tinywidget/paint/icons"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/icons"
 )
 
 // signalEvery is how often the page about the connection measures it.

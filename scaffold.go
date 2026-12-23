@@ -1,8 +1,8 @@
 package tinywidget
 
 import (
-	"tinywidget/paint"
-	"tinywidget/paint/icons"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/icons"
 )
 
 // Scaffold is a page: a bar at the top and a body below it. While the

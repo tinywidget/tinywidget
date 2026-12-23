@@ -2,7 +2,7 @@
 // A program only contains the sizes it refers to.
 package fonts
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 //go:generate sh -c "cd ../../tools/genfont && go run . -o ../../paint/fonts"
 

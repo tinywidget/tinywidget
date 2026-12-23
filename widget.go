@@ -13,7 +13,7 @@
 // App.Run. Others hand it work with App.Post.
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // Widget is a part of the screen. To make your own, embed Node, which has
 // everything except Layout, and add the methods you need:

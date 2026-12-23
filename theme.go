@@ -1,8 +1,8 @@
 package tinywidget
 
 import (
-	"tinywidget/paint"
-	"tinywidget/paint/fonts"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/fonts"
 )
 
 // ColorScheme names colours by their use, like Flutter's. "On" colours are

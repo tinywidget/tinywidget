@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // Blitter is a Display that has memory for layers and a fast way to copy
 // them, such as DMA. Scroll views use it. Without it the CPU does the work.

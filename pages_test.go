@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/paint"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 // centre is the middle of a widget that isn't in a scroll view.

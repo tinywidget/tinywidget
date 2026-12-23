@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tw "tinywidget"
-	"tinywidget/paint"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 type form struct {

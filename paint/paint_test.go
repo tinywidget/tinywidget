@@ -4,8 +4,8 @@ import (
 	"math/rand"
 	"testing"
 
-	"tinywidget/paint"
-	"tinywidget/paint/fonts"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/fonts"
 )
 
 func TestMix(t *testing.T) {

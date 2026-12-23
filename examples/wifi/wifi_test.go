@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/widgettest"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/widgettest"
 )
 
 var save = flag.String("png", "", "write pictures of the app to this folder")

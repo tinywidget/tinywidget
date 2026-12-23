@@ -6,8 +6,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	tw "tinywidget"
-	"tinywidget/paint"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 // Window is the display and the pointer of an app.

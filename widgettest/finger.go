@@ -3,7 +3,7 @@ package widgettest
 import (
 	"time"
 
-	tw "tinywidget"
+	tw "github.com/tinywidget/tinywidget"
 )
 
 // frame is how far the clock moves for each App.Step.

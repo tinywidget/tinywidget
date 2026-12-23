@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 // Display is a screen with a hidden framebuffer to draw in.

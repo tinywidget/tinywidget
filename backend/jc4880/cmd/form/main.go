@@ -9,8 +9,8 @@
 package main
 
 import (
-	"tinywidget/backend/jc4880/bench"
-	"tinywidget/examples/form"
+	"github.com/tinywidget/tinywidget/backend/jc4880/bench"
+	"github.com/tinywidget/tinywidget/examples/form"
 )
 
 func main() { bench.Main("form", form.New()) }

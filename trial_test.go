@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/widgettest"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/widgettest"
 )
 
 // everyValue is a widget for each kind of Value, all of which can be swapped.

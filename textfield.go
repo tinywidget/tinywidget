@@ -4,8 +4,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"tinywidget/paint"
-	"tinywidget/paint/icons"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/icons"
 )
 
 // TextEditingController holds the text of a TextField and the cursor's place.

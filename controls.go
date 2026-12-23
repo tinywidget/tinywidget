@@ -4,8 +4,8 @@ import (
 	"slices"
 	"time"
 
-	"tinywidget/paint"
-	"tinywidget/paint/icons"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/icons"
 )
 
 // Checkbox shows whether something is chosen, and changes it with a tap.

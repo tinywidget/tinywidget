@@ -7,8 +7,8 @@ package bench
 import (
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/backend/jc4880"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/jc4880"
 )
 
 // Main shows root and doesn't return.

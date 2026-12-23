@@ -6,11 +6,11 @@ import (
 	"runtime"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/backend/jc4880"
-	"tinywidget/paint"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/jc4880"
+	"github.com/tinywidget/tinywidget/paint"
 
-	"tinywidget/backend/jc4880/internal/dsi"
+	"github.com/tinywidget/tinywidget/backend/jc4880/internal/dsi"
 )
 
 // timed is the board's display, noting how long each part of a frame takes.

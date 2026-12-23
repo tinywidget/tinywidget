@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	tw "tinywidget"
+	tw "github.com/tinywidget/tinywidget"
 )
 
 func TestListen(t *testing.T) {

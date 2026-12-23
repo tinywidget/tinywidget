@@ -1,7 +1,7 @@
-module tinywidget/backend/jc4880
+module github.com/tinywidget/tinywidget/backend/jc4880
 
 go 1.27.5
 
-require tinywidget v0.0.0
+require github.com/tinywidget/tinywidget v0.1.0
 
-replace tinywidget => ../..
+replace github.com/tinywidget/tinywidget => ../..

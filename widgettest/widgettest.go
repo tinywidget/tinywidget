@@ -17,8 +17,8 @@ import (
 	"os"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/paint"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 // Screen is a display with two framebuffers in memory, and a finger.

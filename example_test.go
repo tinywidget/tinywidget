@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strconv"
 
-	tw "tinywidget"
-	"tinywidget/paint"
-	"tinywidget/widgettest"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/widgettest"
 )
 
 func ExampleMap() {

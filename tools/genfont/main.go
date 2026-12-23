@@ -19,7 +19,7 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 
-	"tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 func main() {

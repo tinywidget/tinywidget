@@ -14,12 +14,12 @@ import (
 	"time"
 	"unsafe"
 
-	"tinywidget/backend/jc4880/internal/dsi"
-	"tinywidget/backend/jc4880/internal/gt911"
-	"tinywidget/backend/jc4880/internal/ppa"
-	"tinywidget/backend/jc4880/internal/st7701"
+	"github.com/tinywidget/tinywidget/backend/jc4880/internal/dsi"
+	"github.com/tinywidget/tinywidget/backend/jc4880/internal/gt911"
+	"github.com/tinywidget/tinywidget/backend/jc4880/internal/ppa"
+	"github.com/tinywidget/tinywidget/backend/jc4880/internal/st7701"
 
-	"tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 const (

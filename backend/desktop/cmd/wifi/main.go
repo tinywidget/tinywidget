@@ -8,9 +8,9 @@ import (
 	"log"
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/backend/desktop"
-	"tinywidget/examples/wifi"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/desktop"
+	"github.com/tinywidget/tinywidget/examples/wifi"
 )
 
 func main() {

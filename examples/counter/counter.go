@@ -6,7 +6,7 @@ package counter
 import (
 	"strconv"
 
-	tw "tinywidget"
+	tw "github.com/tinywidget/tinywidget"
 )
 
 // New builds the app's screen.

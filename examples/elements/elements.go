@@ -5,8 +5,8 @@ package elements
 import (
 	"strconv"
 
-	tw "tinywidget"
-	"tinywidget/paint"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 type page struct {

@@ -1,10 +1,10 @@
-module tinywidget/backend/desktop
+module github.com/tinywidget/tinywidget/backend/desktop
 
 go 1.27.5
 
 require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.7
-	tinywidget v0.0.0
+	github.com/tinywidget/tinywidget v0.1.0
 )
 
 require (
@@ -15,4 +15,4 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 )
 
-replace tinywidget => ../..
+replace github.com/tinywidget/tinywidget => ../..

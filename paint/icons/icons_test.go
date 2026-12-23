@@ -4,9 +4,9 @@ import (
 	"flag"
 	"testing"
 
-	"tinywidget/paint"
-	"tinywidget/paint/icons"
-	"tinywidget/widgettest"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/icons"
+	"github.com/tinywidget/tinywidget/widgettest"
 )
 
 var save = flag.String("png", "", "write a picture of the icons to this file")

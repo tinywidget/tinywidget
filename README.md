@@ -25,6 +25,9 @@ measurements, the design and what comes next.
 
 ## Try the examples
 
+    git clone https://github.com/tinywidget/tinywidget
+    cd tinywidget
+
 You need Go 1.27 and, for the board, TinyGo 0.45. On Linux, the PC window
 also needs [Ebitengine's packages](https://ebitengine.org/en/documents/install.html).
 
@@ -46,18 +49,12 @@ On the board:
 
 `wifi` is in `backend/jc4880/wifi` instead; flash it from there with `.` in
 place of `./cmd/gallery`. It needs the ESP-Hosted driver `tiny_esp_hosted`
-next to this repository.
+next to this repository, which isn't published yet.
 
 ## Your own app
 
-The packages aren't published yet, so `go get` doesn't find them. Put your app
-next to this repository and point to it:
-
     mkdir myapp && cd myapp
     go mod init myapp
-    go mod edit -replace tinywidget=../tinywidget
-    go mod edit -replace tinywidget/backend/desktop=../tinywidget/backend/desktop
-    go mod edit -replace tinywidget/backend/jc4880=../tinywidget/backend/jc4880
 
 `app.go` is the app itself:
 
@@ -67,7 +64,7 @@ package main
 import (
 	"strconv"
 
-	tw "tinywidget"
+	tw "github.com/tinywidget/tinywidget"
 )
 
 func home() tw.Widget {
@@ -96,8 +93,8 @@ package main
 import (
 	"log"
 
-	tw "tinywidget"
-	"tinywidget/backend/desktop"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/desktop"
 )
 
 func main() {
@@ -118,8 +115,8 @@ package main
 import (
 	"time"
 
-	tw "tinywidget"
-	"tinywidget/backend/jc4880"
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/jc4880"
 )
 
 func main() {
@@ -142,7 +139,8 @@ Then, on the PC:
 And on the board, which needs a copy of the `targets` folder, because TinyGo's
 own settings for this chip don't work on this board:
 
-    cp -r ../tinywidget/backend/jc4880/targets .
+    cp -r "$(go list -m -f '{{.Dir}}' github.com/tinywidget/tinywidget/backend/jc4880)/targets" .
+    chmod -R u+w targets
     tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 .
 
 ## How it works
@@ -200,7 +198,7 @@ go func() {
 ```
 
 **Themes:** `app.SetTheme(&tw.Dark)`, or a copy of `tw.Light` with your own
-colours. `paint.Hex(0x6750A4)`, from `tinywidget/paint`, makes a colour.
+colours. `paint.Hex(0x6750A4)`, from `github.com/tinywidget/tinywidget/paint`, makes a colour.
 
 **Text** can have the characters of ASCII and Latin-1 and `– — ‘ ’ “ ” … • €`.
 Others show as a box.

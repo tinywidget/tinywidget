@@ -1,4 +1,4 @@
-module tinywidget/experiments/coexist
+module github.com/tinywidget/tinywidget/experiments/coexist
 
 go 1.27.5
 

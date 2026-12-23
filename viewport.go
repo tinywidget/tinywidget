@@ -3,8 +3,8 @@ package tinywidget
 import (
 	"errors"
 
-	"tinywidget/paint"
-	"tinywidget/scroll"
+	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/scroll"
 )
 
 // ErrLayerMemory means that the display had no memory for a scroll view.

@@ -3,7 +3,7 @@ package tinywidget
 import (
 	"time"
 
-	"tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint"
 )
 
 // page is a tree of widgets that fills the screen, or a dialog above another

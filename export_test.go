@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // RepaintAll makes the next frame paint everything afresh.
 func (a *App) RepaintAll() {

@@ -1,8 +1,8 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
-// Icon shows a picture from package tinywidget/paint/icons.
+// Icon shows a picture from package github.com/tinywidget/tinywidget/paint/icons.
 type Icon struct {
 	Node
 	Icon  *paint.Icon

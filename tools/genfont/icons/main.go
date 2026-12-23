@@ -1,4 +1,4 @@
-// icons turns SVG paths into package tinywidget/paint/icons. Run it from
+// icons turns SVG paths into package github.com/tinywidget/tinywidget/paint/icons. Run it from
 // tools/genfont:
 //
 //	go run ./icons -o ../../paint/icons
@@ -60,7 +60,7 @@ func main() {
 	}
 	out.WriteString(`package icons
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 var (
 `)

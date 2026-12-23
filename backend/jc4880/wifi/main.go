@@ -9,9 +9,9 @@
 package main
 
 import (
-	"tinywidget/backend/jc4880/bench"
-	"tinywidget/backend/jc4880/wifi/radio"
-	"tinywidget/examples/wifi"
+	"github.com/tinywidget/tinywidget/backend/jc4880/bench"
+	"github.com/tinywidget/tinywidget/backend/jc4880/wifi/radio"
+	"github.com/tinywidget/tinywidget/examples/wifi"
 )
 
 func main() { bench.Main("wifi", wifi.New(&radio.Radio{})) }

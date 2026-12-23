@@ -17,7 +17,7 @@ import (
 	"tiny_esp_hosted/jc4880"
 	"tiny_esp_hosted/netlink"
 
-	"tinywidget/examples/wifi"
+	"github.com/tinywidget/tinywidget/examples/wifi"
 )
 
 // Radio is a wifi.Radio.

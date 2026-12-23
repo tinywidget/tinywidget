@@ -1,6 +1,6 @@
 package tinywidget
 
-import "tinywidget/paint"
+import "github.com/tinywidget/tinywidget/paint"
 
 // layoutOnly gives a child all of its parent.
 func layoutOnly(child Widget, c Constraints) Size {
