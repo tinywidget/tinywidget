@@ -1,0 +1,291 @@
+# Plan: tinywidget, a UI toolkit for TinyGo
+
+Flutter's widgets and layout rules, on microcontrollers with a touchscreen.
+Written 2026-12-23. Nothing here is built yet unless it says "exists". Paths
+such as `ui/canvas.go` and `cmd/desktop` are in `~/src/tinygo_gui_playground`.
+
+## Goals
+
+1. Flutter names and layout behaviour, in ordinary Go.
+2. 60 fps scrolling and typing on the ESP32-P4 at 480x800.
+3. No heap allocation in a frame unless the app changes its content.
+4. No chip code in the toolkit, so an ESP32-S31 needs a new backend, not a
+   new toolkit. The same app also runs in a desktop window.
+5. A test app that scans for Wi-Fi, takes a password on an on-screen keyboard,
+   joins and gets an IP address through the ESP-Hosted port.
+
+Not in version 1: multi-touch, complex scripts and right-to-left text,
+gradients, blur, free rotation, screen readers, small SPI or e-paper screens.
+
+## Name
+
+**`tinywidget`**, singular like TinyDraw, TinyFont and TinyTerm. "Widget" is
+also Flutter's own word. A GitHub search found no Go project with this name.
+There is a TypeScript project called `tinywidgets`. `tinygui` is taken by
+another TinyGo library (itohio/tinygui), and `tinyui` is used by dozens of
+projects.
+
+## What we know
+
+Measured on the Guition board (P4 rev 1.3), copying 480x720 pixels in PSRAM:
+
+| Method | Time |
+| --- | --- |
+| 2D-DMA | 9.3 ms |
+| PPA scale/rotate unit | 24 ms |
+| CPU | 34 ms |
+
+A frame at 60 fps is 16.7 ms.
+
+| | ESP32-P4 | ESP32-S31 |
+| --- | --- | --- |
+| CPU | RISC-V | 2 RISC-V cores, up to 320 MHz |
+| 2D-DMA and PPA | yes, used here | yes |
+| Display | MIPI-DSI, used here | parallel RGB or i80; no MIPI-DSI listed |
+| PSRAM | 32 MB | 8-bit DDR at 250 MHz |
+| Wi-Fi | through the C6, ESP-Hosted | built in, so ESP-Hosted isn't needed |
+| TinyGo | 0.45.0, with two workarounds | **no target**; issue 6013 asks for one |
+
+The S31 column is from Espressif's product page and the ESP-IDF master branch,
+where S31 support is still a preview.
+
+So nothing can run on an S31 today, whatever we do in the toolkit. "Performant
+on an S31" is a design target until TinyGo supports the chip and we have a
+board.
+
+## What to take from Flutter
+
+| Flutter | Here |
+| --- | --- |
+| Everything is a widget; build screens by nesting | Same |
+| Constraints go down, sizes go up, the parent sets positions | Same, in one pass |
+| Row, Column, Expanded, Padding, Stack, ... | Same names and behaviour |
+| Named arguments | Struct literals |
+| Widget, Element and RenderObject trees | **One tree of long-lived widgets** |
+| `setState` rebuilds the subtree | **`Value[T]`** updates the widgets that use it |
+| ValueNotifier, TextEditingController, ScrollController | Same ideas, same names where possible |
+| RepaintBoundary | Same: a layer kept in PSRAM |
+| ListView.builder | Same: only visible rows exist |
+| Navigator, dialogs, SnackBar, ThemeData | Same, smaller |
+
+The big departure is not rebuilding. Flutter creates new widget objects on
+every rebuild and relies on a garbage collector made for that. TinyGo's
+collector stops the program while it scans the heap, and the P4 has only
+256 KB of usable SRAM. So an app builds a screen once, and values change
+inside it.
+
+```go
+status := tw.NewValue("Not connected")
+
+page := &tw.Scaffold{
+	AppBar: &tw.AppBar{Title: "Wi-Fi"},
+	Body: &tw.Padding{
+		Padding: tw.All(16),
+		Child: &tw.Column{
+			Spacing: 12,
+			Children: []tw.Widget{
+				&tw.Text{Value: status},
+				&tw.TextField{Controller: password, Label: "Password", ObscureText: true},
+				&tw.FilledButton{Label: "Connect", OnPressed: connect},
+			},
+		},
+	},
+}
+tw.Run(display, touch, page)
+```
+
+`status.Set("Connected")` marks that one Text dirty. `tw.Builder` covers parts
+whose structure changes, such as a spinner that becomes a list; it allocates,
+but only when its value changes.
+
+## How a frame works
+
+1. Read touch, find the widget under the finger, run gestures.
+2. Run functions other goroutines queued with `tw.Post`.
+3. Advance animations and scrolling.
+4. Lay out only what was marked dirty.
+5. Paint only the damaged rectangles into the hidden framebuffer.
+6. Show it at the next frame. If nothing changed, skip 4 to 6 and sleep.
+
+- **Two framebuffers:** the hidden one is a frame behind, so each frame repairs
+  its own damage plus the previous frame's.
+- **Layers:** list rows, the keyboard and sliding pages are drawn once and
+  then copied by 2D-DMA. This is what makes the current list smooth.
+- **Text and rounded corners** use precomputed coverage and are blended by the
+  CPU. A widget passes its background colour when it knows it, to avoid
+  reading pixels back from PSRAM.
+- **Dimming behind dialogs** is drawn once, not blended every frame.
+- **Gestures:** a press belongs to the button until the finger moves past a
+  small limit; then the scrolling parent takes it.
+
+**The UI must yield.** TinyGo's scheduler here is cooperative, so every wait in
+a backend has to let other goroutines run, or Wi-Fi stops. `WaitFrame` and the
+DMA wait now do.
+
+## Packages
+
+| Package | Contents | Start from |
+| --- | --- | --- |
+| `tinywidget` | widgets, layout, gestures, focus, themes, navigation | new |
+| `paint` | canvas, clipping, text, rounded rectangles, icons | `ui/canvas.go` |
+| `font`, `cmd/genfont` | font format and generator | `cmd/genfont` |
+| `scroll` | scroll physics | exists |
+| `keyboard` | on-screen keyboard and its layouts | new |
+| `backend` | interfaces below, and a CPU version | `ui.Blitter` |
+| `backend/desktop` | Ebitengine window | `cmd/desktop` |
+| `backend/jc4880` | the Guition board: display, touch, 2D-DMA | `p4`, `ppa`, `gt911` |
+| `cmd/gallery` | every widget on one scrolling screen | new |
+| `cmd/wifi` | the test app | new |
+
+A backend provides three small interfaces:
+
+```go
+type Display interface {
+	Size() (w, h int)
+	Back() paint.Canvas // the hidden framebuffer
+	Show() error        // swap at the next frame; must yield while waiting
+}
+type Pointer interface{ Read() (x, y int, down bool, err error) }
+type Copier interface { // DMA where there is one, the CPU otherwise
+	Copy(dst paint.Canvas, dx, dy int, src paint.Canvas, sx, sy, w, h int) error
+	Drawn(c paint.Canvas) // the CPU has written c: flush its cache
+}
+```
+
+The board and desktop backends live in their own modules, so the toolkit
+itself doesn't pull in Ebitengine or P4 code.
+
+## Widgets
+
+| Group | Version 1 | Later |
+| --- | --- | --- |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Stack, Positioned | Wrap, GridView |
+| Display | Text, Icon, Divider, Card, CircularProgressIndicator, LinearProgressIndicator | Image, charts |
+| Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField | Slider, Radio, DropdownButton |
+| Scrolling | ListView, SingleChildScrollView, ListTile | pull to refresh |
+| Structure | Scaffold, AppBar, Navigator, AlertDialog, SnackBar, Theme | tabs, drawer |
+
+A label is `Text`, a text box is `TextField`, as in Flutter.
+
+### Text
+
+- UTF-8 throughout. Today's fonts have ASCII only; version 1 adds Latin-1 and
+  a few symbols, and shows a box for anything else. This matters for Wi-Fi,
+  because network names can contain any bytes.
+- Word wrap, ellipsis, three sizes and two weights, stored in flash.
+
+### TextField and keyboard
+
+- Controller with text and cursor, tap to place the cursor, `ObscureText` with
+  a show/hide button, maximum length, `OnSubmitted`.
+- Focusing a field slides the keyboard up, and the Scaffold shrinks its body
+  so the field stays visible (Flutter's `viewInsets`).
+- Layouts: letters, shift and caps, numbers, symbols. Every printable ASCII
+  character must be reachable, since passwords use them all.
+- Keys show a popup above the finger, backspace repeats, and touches between
+  keys go to the nearest key.
+- Each layout is one cached layer, so a key press repaints one key.
+- On the desktop, the PC's keyboard works too.
+- Selection, copy and paste come later.
+
+## Performance rules
+
+| Case, at 480x800 | P4 limit |
+| --- | --- |
+| Full-screen scroll | 60 fps, at most 12 ms of work per frame |
+| Key press to visible change | at most 2 frames |
+| Page or keyboard slide | 60 fps |
+| Idle screen | nothing drawn |
+| Allocations while scrolling, sliding or pressing keys | 0 |
+| Toolkit's SRAM, without framebuffers and layers | at most 64 KB |
+
+These are targets, not measurements. Tests check allocations and painted
+pixels on the PC; `cmd/gallery` reports frame times on the board.
+
+**For the S31:** its PSRAM may well be slower for us than the P4's. If a copy
+took twice as long, the 9.3 ms one would become about 19 ms and miss 60 fps.
+Two precautions:
+
+- Count bytes copied per frame in every benchmark, so the S31's speed can be
+  estimated from one number once it is known.
+- Try scrolling with no copy at all: point the display's DMA list straight at
+  the cached rows. The S31's RGB output may allow the same trick. This is an
+  experiment, not something the plan relies on.
+
+The S31 also has SIMD instructions. TinyGo doesn't generate them, so they
+would need assembly, and the plan doesn't count on them.
+
+## Test app: `cmd/wifi`
+
+| Screen | Contents |
+| --- | --- |
+| Networks | current status, Scan button, list with name, signal and lock icon |
+| Password | TextField, show/hide, keyboard, Connect button; skipped for open networks |
+| Connecting | spinner, then success or a readable reason |
+| Connected | name, signal, IP address, gateway, Disconnect button |
+
+Rows come from `Host.Scan`, joining uses `Host.Connect`, and `ConnectError`
+reasons become plain messages such as "Wrong password?".
+
+- **Goroutines:** the radio work runs in its own goroutine and reports with
+  `tw.Post`. UI code never waits for the C6.
+- **IP address:** the port moves Ethernet frames but has no TCP/IP stack. Use
+  `soypat/lneto` (BSD licence), which TinyGo's own `espradio` uses, for DHCP.
+  A DNS lookup then proves the connection works.
+- **Behind an interface:** `Scan`, `Connect`, `Disconnect`, `Status`. The
+  desktop gets a fake with slow, failing and oddly named networks. An S31
+  would use its own radio.
+- **Passwords** stay in RAM and are never printed. Remembering networks means
+  storing them in flash, which is a separate decision.
+
+## Milestones
+
+Each ends with something to try on the board and the desktop.
+
+| # | Build | Done when |
+| --- | --- | --- |
+| 0 | **Prove the risky part.** Yielding waits; the current list and a Wi-Fi scan in one program | list stays at 60 fps during repeated scans; 10 minutes without a crash |
+| 1 | Core: tree, layout, damage, Text, buttons, `Value`, both backends | a counter app runs on both; pressing repaints only the button and number |
+| 2 | Scrolling and layers: ListView, ListTile, SingleChildScrollView | matches today's list, with buttons inside rows |
+| 3 | TextField and keyboard | every printable ASCII character typed with a finger |
+| 4 | Navigator, dialogs, SnackBar, progress, Checkbox, Switch, themes | `cmd/gallery` meets the limits above |
+| 5 | `cmd/wifi` | joins your network, shows an IP address, handles a wrong password and a lost connection |
+| 6 | API review, docs, examples, licences | someone else can build a small app from the README |
+| 7 | S31 backend | starts when TinyGo has a target and there is a board |
+
+Milestone 0, 2026-12-23: display and scanning together pass, see
+`experiments/coexist/README.md`. Joining a real network is still to be tested
+with `experiments/join.sh`.
+
+If you want Wi-Fi sooner, a plain version of 5 can follow 3.
+
+## Risks
+
+| Risk | Plan |
+| --- | --- |
+| Joining a network through the port is untested on the board | test it in milestone 0 with `c6test` |
+| Display and Wi-Fi traffic: only scanning is tested so far, not heavy data | repeat the test with real traffic in milestone 5 |
+| Garbage collection pauses cause visible stutter: 2.6 ms with Wi-Fi running | small heap, no per-frame allocation, pixels outside the heap |
+| TinyGo 0.45.0 heap and PSRAM bugs | keep the custom target and the retry until fixed upstream |
+| Driver copies drift apart | one shared driver module used by the game, toolkit and Wi-Fi port |
+| Two sessions flash one board | keep using the `/tmp/ttyACM0.lock` lock |
+
+## Decisions
+
+Agreed on 2026-12-23:
+
+1. The name is `tinywidget`.
+2. One tree of widgets and `Value[T]`, instead of Flutter's rebuilds.
+3. A Material-like look first. Themes can change it.
+4. Its own repository, `~/src/tinywidget`. The playground stays for
+   experiments.
+
+## Sources
+
+- S31: https://www.espressif.com/en/products/socs/esp32-s31 and
+  `components/soc/esp32s31/include/soc/soc_caps.h` in ESP-IDF master
+- S31 in TinyGo: https://github.com/tinygo-org/tinygo/issues/6013
+- P4 heap bug: https://github.com/tinygo-org/tinygo/issues/6893
+- TCP/IP: https://github.com/soypat/lneto
+- TinyGo's own radio package: https://github.com/tinygo-org/espradio
+- Existing TinyGo GUI: https://github.com/itohio/tinygui
