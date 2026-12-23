@@ -21,7 +21,8 @@ text that shows the count.
 
 ## Try the examples
 
-`counter`, `elements` (a list with buttons) and `gallery` (all widgets).
+`counter`, `elements` (a list with buttons), `form` (text fields and the
+keyboard) and `gallery` (all widgets).
 
 On a PC:
 
@@ -40,4 +41,5 @@ repository:
 
 `widgettest` runs an app without a screen and can save what it shows as a PNG.
 
-The fonts are the Go fonts (BSD 3-clause), converted by `tools/genfont`.
+The fonts are the Go fonts (BSD 3-clause) and most icons are Google's Material
+Icons (Apache License 2.0), converted by the programs in `tools/genfont`.

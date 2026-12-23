@@ -15,6 +15,9 @@ import (
 	"tinygo_gui_playground/p4/dsi"
 )
 
+// typing makes the finger type instead of flick.
+var typing bool
+
 // timed is the board's display and a finger that flicks: twice up, twice
 // down, and then a tap on the right side, each in 100 steps.
 type timed struct {
@@ -55,6 +58,9 @@ func (t *timed) Read() (x, y int, down bool, err error) {
 		t.touchError++
 	}
 	t.step++
+	if typing {
+		return t.typeText()
+	}
 	n := t.step % 100
 	switch t.step / 100 % 5 {
 	case 0, 1:
@@ -65,8 +71,24 @@ func (t *timed) Read() (x, y int, down bool, err error) {
 	return 400, 420, n >= 50 && n < 60, nil
 }
 
+// typeText opens the first field of the form, types on the second row of
+// keys, and puts the keyboard away.
+func (t *timed) typeText() (x, y int, down bool, err error) {
+	n := t.step % 400
+	switch {
+	case n < 10:
+		return 200, 220, n < 5, nil
+	case n >= 60 && n < 300:
+		return 48 + n/10%9*48, 620, n%10 < 5, nil
+	case n >= 320 && n < 325:
+		return 140, 760, true, nil // the key that hides the keyboard
+	}
+	return 0, 0, false, nil
+}
+
 // Main shows root and doesn't return.
 func Main(name string, root tw.Widget) {
+	typing = name == "form"
 	time.Sleep(2 * time.Second) // let the USB serial port come back
 	println(name + ": start")
 	board, err := jc4880.Open()

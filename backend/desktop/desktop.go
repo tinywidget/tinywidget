@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	tw "tinywidget"
 	"tinywidget/paint"
@@ -16,6 +17,7 @@ type Window struct {
 	rgba        []byte
 	image       *ebiten.Image
 	app         *tw.App
+	typed       []rune
 }
 
 // Open prepares a window for a screen of w x h pixels.
@@ -59,10 +61,38 @@ func (win *Window) Read() (x, y int, down bool, err error) {
 	return x, y, ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft), nil
 }
 
+// keys that aren't characters.
+var keys = []struct {
+	from ebiten.Key
+	to   tw.Key
+}{
+	{ebiten.KeyBackspace, tw.KeyBackspace},
+	{ebiten.KeyEnter, tw.KeyEnter},
+	{ebiten.KeyNumpadEnter, tw.KeyEnter},
+	{ebiten.KeyArrowLeft, tw.KeyLeft},
+	{ebiten.KeyArrowRight, tw.KeyRight},
+	{ebiten.KeyEscape, tw.KeyEscape},
+}
+
+// readKeys passes on what is typed on the PC's keyboard.
+func (win *Window) readKeys() {
+	win.typed = ebiten.AppendInputChars(win.typed[:0])
+	if len(win.typed) > 0 {
+		win.app.Type(string(win.typed))
+	}
+	for _, k := range keys {
+		// Once when pressed, and again and again while held.
+		if d := inpututil.KeyPressDuration(k.from); d == 1 || d > 25 && d%3 == 0 {
+			win.app.Press(k.to)
+		}
+	}
+}
+
 // game is what Ebitengine calls 60 times a second.
 type game struct{ win *Window }
 
 func (g game) Update() error {
+	g.win.readKeys()
 	_, err := g.win.app.Step()
 	return err
 }

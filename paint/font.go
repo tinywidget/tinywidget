@@ -104,33 +104,71 @@ func (c *Canvas) Text(f *Font, x, y int, s string, col Color) int {
 	if !col.Set() {
 		return x + f.Width(s)
 	}
+	for _, r := range s {
+		x = c.Rune(f, x, y, r, col)
+	}
+	return x
+}
+
+// RuneWidth is how wide one character is.
+func (f *Font) RuneWidth(r rune) int { return int(f.glyph(r)[7]) }
+
+// Rune is Text for a single character.
+func (c *Canvas) Rune(f *Font, x, y int, r rune, col Color) int {
 	p, over := col.Pixel(), spread(col.Pixel())
 	bits := f.data[fontHeader+Glyphs*glyphSize:]
 	top := y + c.Origin.Y + f.Ascent()
 	pen := x + c.Origin.X
-	for _, r := range s {
-		g := f.glyph(r)
-		at := int(g[0]) | int(g[1])<<8 | int(g[2])<<16
-		w, h := int(g[3]), int(g[4])
-		gx, gy := pen+int(int8(g[5])), top+int(int8(g[6]))
-		pen += int(g[7])
-		// The part of the glyph inside the clip.
-		x0, x1 := max(0, c.Clip.X0-gx), min(w, c.Clip.X1-gx)
-		y0, y1 := max(0, c.Clip.Y0-gy), min(h, c.Clip.Y1-gy)
-		if x0 >= x1 {
-			continue
-		}
-		for yy := y0; yy < y1; yy++ {
-			row := c.Pix[(gy+yy)*c.W+gx+x0:][:x1-x0]
-			n := at*2 + yy*w + x0
-			for i := range row {
-				t := bits[n>>1] >> (4 * (1 - n&1)) & 15
-				n++
-				if t != 0 {
-					row[i] = cover(row[i], p, over, coverage[t])
-				}
+	g := f.glyph(r)
+	at := int(g[0]) | int(g[1])<<8 | int(g[2])<<16
+	w, h := int(g[3]), int(g[4])
+	gx, gy := pen+int(int8(g[5])), top+int(int8(g[6]))
+	pen += int(g[7])
+	// The part of the glyph inside the clip.
+	x0, x1 := max(0, c.Clip.X0-gx), min(w, c.Clip.X1-gx)
+	y0, y1 := max(0, c.Clip.Y0-gy), min(h, c.Clip.Y1-gy)
+	if x0 >= x1 {
+		return pen - c.Origin.X
+	}
+	for yy := y0; yy < y1; yy++ {
+		row := c.Pix[(gy+yy)*c.W+gx+x0:][:x1-x0]
+		n := at*2 + yy*w + x0
+		for i := range row {
+			t := bits[n>>1] >> (4 * (1 - n&1)) & 15
+			n++
+			if t != 0 {
+				row[i] = cover(row[i], p, over, coverage[t])
 			}
 		}
 	}
 	return pen - c.Origin.X
+}
+
+// Icon is a square picture in one colour. See package icons.
+type Icon struct {
+	Size int    // an even number of pixels
+	Bits string // 4 bits of coverage per pixel
+}
+
+// Icon draws an icon with its top left at x, y.
+func (c *Canvas) Icon(icon *Icon, x, y int, col Color) {
+	if !col.Set() {
+		return
+	}
+	p, over := col.Pixel(), spread(col.Pixel())
+	r := XYWH(x+c.Origin.X, y+c.Origin.Y, icon.Size, icon.Size)
+	see := r.Intersect(c.Clip)
+	if see.Empty() {
+		return
+	}
+	for yy := see.Y0; yy < see.Y1; yy++ {
+		n := (yy-r.Y0)*icon.Size + see.X0 - r.X0
+		row := c.Pix[yy*c.W+see.X0 : yy*c.W+see.X1]
+		for i := range row {
+			if t := icon.Bits[n>>1] >> (4 * (1 - n&1)) & 15; t != 0 {
+				row[i] = cover(row[i], p, over, coverage[t])
+			}
+			n++
+		}
+	}
 }

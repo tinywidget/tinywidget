@@ -11,6 +11,7 @@ const (
 	friction     = 2.0    // how fast a glide slows down
 	edgeFriction = 14.0   // the same, once past an end
 	springRate   = 12.0   // how fast it returns from past an end
+	seekRate     = 14.0   // how fast ScrollTo gets there
 	followRate   = 90.0   // smooths the finger's steps; about one frame of lag
 	stretch      = 0.55   // resistance when pulling past an end
 	minSpeed     = 15.0   // px/s; slower than this counts as stopped
@@ -29,6 +30,9 @@ type Scroller struct {
 	vel  float32 // px/s, positive scrolls down the list
 	held bool
 
+	goal    float32 // where ScrollTo is going
+	seeking bool
+
 	grabPos float32 // unstretched position when the finger landed
 	grabY   float32
 	lastY   float32
@@ -42,14 +46,14 @@ type Scroller struct {
 func (s *Scroller) Offset() int { return int(math.Floor(float64(s.pos) + 0.5)) }
 
 // Moving reports whether the picture still changes without a finger.
-func (s *Scroller) Moving() bool { return s.held || s.vel != 0 || s.pos != s.clamp(s.pos) }
+func (s *Scroller) Moving() bool { return s.held || s.seeking || s.vel != 0 || s.pos != s.clamp(s.pos) }
 
 func (s *Scroller) max() float32            { return max(s.Content-s.View, 0) }
 func (s *Scroller) clamp(p float32) float32 { return min(max(p, 0), s.max()) }
 
 // Press puts a finger down at y. It also catches a gliding list.
 func (s *Scroller) Press(y float32) {
-	s.held, s.vel = true, 0
+	s.held, s.vel, s.seeking = true, 0, false
 	s.grabY, s.lastY = y, y
 	s.grabPos = s.unband(s.pos)
 	s.n = 0
@@ -90,12 +94,28 @@ func (s *Scroller) record(y float32) {
 	s.n++
 }
 
+// ScrollTo moves smoothly until pos is at the top of the window, or as close
+// to that as the ends allow. A finger stops it.
+func (s *Scroller) ScrollTo(pos float32) {
+	if !s.held {
+		s.goal, s.seeking, s.vel = pos, true, 0
+	}
+}
+
 // Step advances time by dt seconds.
 func (s *Scroller) Step(dt float32) {
 	s.now += dt
 	if s.held {
 		target := s.band(s.grabPos + s.grabY - s.lastY)
 		s.pos += (target - s.pos) * approach(followRate, dt)
+		return
+	}
+	if s.seeking {
+		goal := s.clamp(s.goal)
+		s.pos += (goal - s.pos) * approach(seekRate, dt)
+		if abs(goal-s.pos) < 0.5 {
+			s.pos, s.seeking = goal, false
+		}
 		return
 	}
 	s.pos += s.vel * dt

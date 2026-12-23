@@ -105,6 +105,18 @@ func (v *viewport) repaint() {
 	v.node.MarkPaint()
 }
 
+// reveal scrolls until y0 to y1 of the contents can be seen.
+func (v *viewport) reveal(y0, y1 int) {
+	const margin = 16
+	top, h := v.offset, int(v.pos.View)
+	switch {
+	case y1+margin > top+h:
+		v.pos.ScrollTo(float32(y1 + margin - h))
+	case y0-margin < top:
+		v.pos.ScrollTo(float32(y0 - margin))
+	}
+}
+
 func (v *viewport) canScroll() bool { return v.pos.Content > v.pos.View }
 
 // tick moves the contents along by dt seconds.

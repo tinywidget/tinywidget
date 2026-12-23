@@ -97,3 +97,24 @@ func TestTextColor(t *testing.T) {
 		t.Errorf("only %d smooth pixels", edges)
 	}
 }
+
+func TestMinus(t *testing.T) {
+	pick := func() paint.Rect { return paint.XYWH(rand.Intn(8), rand.Intn(8), rand.Intn(8), rand.Intn(8)) }
+	for range 5000 {
+		r, s := pick(), pick()
+		parts := r.Minus(s)
+		for y := range 16 {
+			for x := range 16 {
+				p, n := paint.Point{X: x, Y: y}, 0
+				for _, q := range parts {
+					if q.Contains(p) {
+						n++
+					}
+				}
+				if want := r.Contains(p) && !s.Contains(p); (n == 1) != want || n > 1 {
+					t.Fatalf("%v minus %v is %v: %v is in %d parts", r, s, parts, p, n)
+				}
+			}
+		}
+	}
+}

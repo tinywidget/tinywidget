@@ -80,6 +80,20 @@ func (r Rect) Union(s Rect) Rect {
 	return Rect{min(r.X0, s.X0), min(r.Y0, s.Y0), max(r.X1, s.X1), max(r.Y1, s.Y1)}
 }
 
+// Minus is the part of r outside s, in up to four pieces. The rest are empty.
+func (r Rect) Minus(s Rect) [4]Rect {
+	in := r.Intersect(s)
+	if in.Empty() {
+		return [4]Rect{r}
+	}
+	return [4]Rect{
+		{r.X0, r.Y0, r.X1, in.Y0}, // above, below, left, right
+		{r.X0, in.Y1, r.X1, r.Y1},
+		{r.X0, in.Y0, in.X0, in.Y1},
+		{in.X1, in.Y0, r.X1, in.Y1},
+	}
+}
+
 // Add moves r by p.
 func (r Rect) Add(p Point) Rect { return Rect{r.X0 + p.X, r.Y0 + p.Y, r.X1 + p.X, r.Y1 + p.Y} }
 

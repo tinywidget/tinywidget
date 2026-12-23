@@ -17,6 +17,9 @@ type ColorScheme struct {
 	DisabledSurface, OnDisabled paint.Color
 	OutlineVariant              paint.Color // thin lines
 	ScrollBar                   paint.Color
+	SurfaceContainerHighest     paint.Color // text fields
+	Error                       paint.Color
+	Key, KeySpecial             paint.Color // the keyboard's keys
 }
 
 // TextRole picks one of the theme's fonts.
@@ -42,6 +45,7 @@ type Theme struct {
 	DragSlop     int // how far a finger moves before it scrolls instead of taps
 	TileHeight   int // of a ListTile and of a ListView's rows
 	TilePad      int
+	FieldHeight  int // of a TextField
 }
 
 // The sizes of both themes suit about 220 pixels per inch.
@@ -62,10 +66,12 @@ var Light = Theme{
 		PrimaryPressed: paint.Hex(0x4F378B), SurfacePressed: paint.Hex(0xE8DEF8),
 		DisabledSurface: paint.Hex(0xE3DEE6), OnDisabled: paint.Hex(0xA29DA6),
 		OutlineVariant: paint.Hex(0xDDD6E0), ScrollBar: paint.Hex(0xA8A2AD),
+		SurfaceContainerHighest: paint.Hex(0xE6E0E9), Error: paint.Hex(0xB3261E),
+		Key: paint.Hex(0xFFFFFF), KeySpecial: paint.Hex(0xE0D8EA),
 	},
 	Fonts:        defaultFonts,
 	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
-	DragSlop: 10, TileHeight: 72, TilePad: 20,
+	DragSlop: 10, TileHeight: 72, TilePad: 20, FieldHeight: 76,
 }
 
 var Dark = Theme{
@@ -76,8 +82,10 @@ var Dark = Theme{
 		PrimaryPressed: paint.Hex(0xB69DF8), SurfacePressed: paint.Hex(0x36313F),
 		DisabledSurface: paint.Hex(0x2B2930), OnDisabled: paint.Hex(0x68646D),
 		OutlineVariant: paint.Hex(0x36343B), ScrollBar: paint.Hex(0x7A7580),
+		SurfaceContainerHighest: paint.Hex(0x36343B), Error: paint.Hex(0xF2B8B5),
+		Key: paint.Hex(0x4A4652), KeySpecial: paint.Hex(0x35313C),
 	},
 	Fonts:        defaultFonts,
 	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
-	DragSlop: 10, TileHeight: 72, TilePad: 20,
+	DragSlop: 10, TileHeight: 72, TilePad: 20, FieldHeight: 76,
 }

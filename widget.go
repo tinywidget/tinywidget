@@ -114,6 +114,11 @@ func (n *Node) MarkPaint() {
 // MarkLayout asks for the widget to be laid out and redrawn.
 func (n *Node) MarkLayout() {
 	n.needsPaint = true
+	n.markChildren()
+}
+
+// markChildren asks for a new layout, but only what moves is redrawn.
+func (n *Node) markChildren() {
 	for p := n; p != nil; p = p.parent {
 		p.needsLayout = true
 	}
@@ -184,8 +189,12 @@ func locate(w Widget, origin paint.Point) {
 	at := paint.Point{X: origin.X + n.pos.X, Y: origin.Y + n.pos.Y}
 	n.abs = paint.XYWH(at.X, at.Y, n.size.W, n.size.H)
 	if n.painter != nil && (n.needsPaint || n.abs != n.drawn) {
-		n.layer.mark(n.drawn)
 		n.layer.mark(n.abs)
+		// What it no longer covers. Keeping that apart matters when a big
+		// widget shrinks a little: only what is behind that part is painted.
+		for _, r := range n.drawn.Minus(n.abs) {
+			n.layer.mark(r)
+		}
 		n.drawn = n.abs
 	}
 	n.needsPaint = false

@@ -45,7 +45,12 @@ type App struct {
 	Clock func() time.Time
 	last  time.Time // of the last Step
 
-	finger finger
+	finger   finger
+	keyboard keyboard
+	inset    int        // pixels at the bottom that the keyboard takes
+	focus    *TextField // gets what is typed
+	// revealFocus asks to scroll to the field after the next layout.
+	revealFocus bool
 
 	mu     sync.Mutex
 	posted []func()
@@ -91,6 +96,7 @@ func (a *App) SetTheme(t *Theme) {
 			relayout(s.Child)
 		}
 	}
+	a.keyboard.stale = true
 	a.screen.mark(a.screen.bounds)
 }
 
@@ -163,9 +169,13 @@ func (a *App) Step() (drawn bool, err error) {
 
 	a.runPosted()
 	a.readPointer(now)
+	if a.focus != nil {
+		a.focus.blink(now)
+	}
 	for _, v := range a.views {
 		v.tick(dt)
 	}
+	a.keyboard.tick(now, time.Duration(dt*float32(time.Second)))
 	if a.screen.needsLayout {
 		a.screen.needsLayout = false
 		LayoutChild(a.root, Tight(a.screen.bounds.X1, a.screen.bounds.Y1))
@@ -173,6 +183,10 @@ func (a *App) Step() (drawn bool, err error) {
 	}
 	for _, v := range a.views {
 		v.prepare()
+	}
+	if a.revealFocus { // now that everything has its new place
+		a.revealFocus = false
+		a.showFocus()
 	}
 	if a.err != nil || a.screen.damage.n == 0 {
 		return false, a.err
@@ -184,7 +198,8 @@ func (a *App) Step() (drawn bool, err error) {
 	a.canvas = paint.NewCanvas(a.display.Back(), a.screen.bounds.X1, a.screen.bounds.Y1)
 	a.shift = paint.Point{}
 	for _, r := range a.stale.rects() {
-		a.paint(a.root, r)
+		a.paint(a.root, a.keyboard.above(r))
+		a.keyboard.draw(&a.canvas, r)
 		a.Stats.Pixels += r.Area()
 	}
 	a.Stats.Frames++

@@ -7,9 +7,11 @@ import (
 	"flag"
 	"path/filepath"
 	"testing"
+	"time"
 
 	tw "tinywidget"
 	"tinywidget/examples/elements"
+	"tinywidget/examples/form"
 	"tinywidget/examples/gallery"
 	"tinywidget/widgettest"
 )
@@ -46,4 +48,45 @@ func TestExamples(t *testing.T) {
 		}
 		shot("2")
 	}
+}
+
+func TestForm(t *testing.T) {
+	s := widgettest.NewScreen(480, 800)
+	app := tw.NewApp(s, s, form.New())
+	steps := func(n int) {
+		for range n {
+			if _, err := app.Step(); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	tap := func(x, y int) {
+		s.X, s.Y, s.Down = x, y, true
+		steps(1)
+		s.Down = false
+		steps(1)
+	}
+	shot := func(name string) {
+		if *save != "" {
+			if err := s.SavePNG(filepath.Join(*save, name)); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	steps(1)
+	tap(200, 220) // Name
+	steps(300)
+	app.Type("Jürgen")
+	app.Press(tw.KeyEnter)
+	app.Type("secret")
+	steps(300)
+	s.X, s.Y, s.Down = 120, 540, true // hold a key
+	steps(2)
+	shot("form1.png")
+	s.Down = false
+	steps(2)
+	app.Press(tw.KeyEnter)
+	steps(300)
+	shot("form2.png")
 }

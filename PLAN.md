@@ -131,11 +131,12 @@ DMA wait now do.
 | `paint/fonts`, `tools/genfont` | the fonts and their generator | exists |
 | `widgettest` | a screen in memory, for tests | exists |
 | `scroll` | scroll physics | exists |
-| `keyboard` | on-screen keyboard and its layouts | to do |
+| `paint/icons`, `tools/genfont/icons` | icons and their generator | exists |
 | `backend/desktop` | Ebitengine window | exists |
 | `backend/jc4880` | the Guition board | exists |
 | `examples/counter` | the smallest app | exists |
 | `examples/elements` | a list with a button in each row | exists |
+| `examples/form` | text fields and the keyboard | exists |
 | `examples/gallery` | every widget on one scrolling screen | exists, grows with the toolkit |
 | `examples/wifi` | the test app | to do |
 
@@ -291,8 +292,21 @@ Scrolling runs at the display's full 61 fps, but the worst frames are over the
 12 ms this plan allows. Nearly 10 ms of each is the copy itself. The second
 frame takes 34 ms, because it paints the other framebuffer in full.
 
-Not supported yet: a scroll view inside another, horizontal scrolling, and
-scrolling to a position from code, which the keyboard needs in milestone 3.
+Not supported yet: a scroll view inside another, and horizontal scrolling.
+
+Milestone 3, 2026-12-23, `examples/form` on the board, typed on by a simulated
+finger five times a second:
+
+| | |
+| --- | --- |
+| Work per frame, mean | 2.3 ms |
+| Work per frame, worst after start-up | 14.6 ms, when the keyboard opens or closes |
+| Late frames | about 1 each time it opens and closes |
+| Allocations | about 9 a second, for the text itself |
+
+The keyboard is part of the toolkit's main package, not a package of its own:
+it needs the app's focus, layers and layout. Tests type every printable ASCII
+character with a simulated finger; nobody has typed on the real screen yet.
 
 If you want Wi-Fi sooner, a plain version of 5 can follow 3.
 

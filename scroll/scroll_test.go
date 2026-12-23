@@ -91,3 +91,23 @@ func TestShortList(t *testing.T) {
 	steps(s, 300)
 	near(t, "position", s.pos, 0, 0)
 }
+
+func TestScrollTo(t *testing.T) {
+	s := &Scroller{Content: 1000, View: 200}
+	for _, c := range []struct{ to, want float32 }{{300, 300}, {-50, 0}, {5000, 800}} {
+		s.ScrollTo(c.to)
+		n := 0
+		for ; s.Moving() && n < 200; n++ {
+			s.Step(1.0 / 60)
+		}
+		if s.pos != c.want || n > 60 {
+			t.Errorf("ScrollTo(%v) got to %v in %d steps", c.to, s.pos, n)
+		}
+	}
+	s.ScrollTo(0)
+	s.Step(1.0 / 60)
+	s.Press(100)
+	if s.seeking {
+		t.Error("a finger doesn't stop ScrollTo")
+	}
+}

@@ -19,6 +19,7 @@ type finger struct {
 	since    time.Time
 	told     bool // the target got a PointerDown
 	dragging bool // the view follows the finger
+	typing   bool // it landed on the keyboard
 }
 
 func (a *App) readPointer(now time.Time) {
@@ -33,6 +34,18 @@ func (a *App) readPointer(now time.Time) {
 	f := &a.finger
 	p := paint.Point{X: x, Y: y}
 	switch {
+	case f.typing:
+		if down {
+			a.keyboard.pointer(PointerMove, x, y, now)
+		} else {
+			f.down = false
+			a.keyboard.pointer(PointerUp, f.start.X, f.start.Y, now)
+		}
+	case down && !f.down && a.keyboard.app != nil && y >= a.keyboard.top:
+		*f = finger{down: true, start: p, typing: true}
+		if a.keyboard.up && a.keyboard.slide == slideTime { // not while it slides
+			a.keyboard.pointer(PointerDown, x, y, now)
+		}
 	case down && !f.down:
 		*f = finger{down: true, start: p, since: now}
 		hit(a.root, p, &f.found)

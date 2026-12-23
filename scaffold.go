@@ -2,7 +2,8 @@ package tinywidget
 
 import "tinywidget/paint"
 
-// Scaffold is a page: a bar at the top and a body below it.
+// Scaffold is a page: a bar at the top and a body below it. While the
+// keyboard is up, the body gets the room above it.
 type Scaffold struct {
 	Node
 	AppBar          Widget // usually an *AppBar
@@ -27,7 +28,7 @@ func (s *Scaffold) Layout(c Constraints) Size {
 		PlaceChild(s.AppBar, 0, 0)
 	}
 	if s.Body != nil {
-		LayoutChild(s.Body, Constraints{0, size.W, 0, size.H - top})
+		LayoutChild(s.Body, Constraints{0, size.W, 0, max(size.H-top-s.app.inset, 0)})
 		PlaceChild(s.Body, 0, top)
 	}
 	return size
