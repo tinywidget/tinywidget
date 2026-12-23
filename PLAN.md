@@ -138,7 +138,7 @@ DMA wait now do.
 | `examples/elements` | a list with a button in each row | exists |
 | `examples/form` | text fields and the keyboard | exists |
 | `examples/gallery` | every widget on one scrolling screen | exists, grows with the toolkit |
-| `examples/wifi` | the test app | to do |
+| `examples/wifi` | the test app, with a pretend radio for the PC | exists |
 
 A backend provides these interfaces:
 
@@ -232,9 +232,9 @@ reasons become plain messages such as "Wrong password?".
 
 - **Goroutines:** the radio work runs in its own goroutine and reports with
   `App.Post`. UI code never waits for the C6.
-- **IP address:** the port moves Ethernet frames but has no TCP/IP stack. Use
-  `soypat/lneto` (BSD licence), which TinyGo's own `espradio` uses, for DHCP.
-  A DNS lookup then proves the connection works.
+- **IP address:** `tiny_esp_hosted/netlink` does DHCP, DNS and TCP with
+  `soypat/lneto` (BSD licence), and restores a lost connection. A button loads
+  a small page from example.com to prove that the connection works.
 - **Behind an interface:** `Scan`, `Connect`, `Disconnect`, `Status`. The
   desktop gets a fake with slow, failing and oddly named networks. An S31
   would use its own radio.
@@ -328,11 +328,24 @@ which this toolkit doesn't have. A widget reaches its app with `App()`. While
 a page slides, scrolling and spinners on all pages stand still. There is no
 Positioned: in a Stack, Padding and Align do its work.
 
+Milestone 5, 2026-12-23, `examples/wifi`. The user tried it by hand on the
+board, with a real network, and reported that it works. Also tested:
+
+- On the PC, with a pretend radio: a wrong password, a network without
+  addresses, one out of reach, a lost connection, and odd names.
+- On the board: starting the radio, scanning, and joining a network that
+  doesn't exist. While it scans: 0 late frames, 0 underruns.
+- Not measured: the display's timing while a lot of data moves.
+
+Memory was the problem here. Every goroutine had a 32 KB stack, which left
+13 KB of heap with Wi-Fi running. The deepest use found was 3.3 KB, without
+real traffic, so the board's target now uses 16 KB. That leaves about 78 KB.
+
 ## Risks
 
 | Risk | Plan |
 | --- | --- |
-| Display and Wi-Fi traffic: only scanning is tested so far, not heavy data | repeat the test with real traffic in milestone 5 |
+| Display and Wi-Fi traffic: only scanning is tested so far, not heavy data | measure it with real traffic before an app depends on it |
 | Garbage collection pauses cause visible stutter: 2.6 ms with Wi-Fi running | small heap, no per-frame allocation, pixels outside the heap |
 | TinyGo 0.45.0 heap and PSRAM bugs | keep the custom target and the retry until fixed upstream |
 | Driver copies drift apart | one shared driver module used by the game, toolkit and Wi-Fi port |

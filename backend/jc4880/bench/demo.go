@@ -71,6 +71,8 @@ func (t *timed) Read() (x, y int, down bool, err error) {
 	switch demo {
 	case "form":
 		return t.typeText()
+	case "wifi":
+		return t.rescan()
 	case "gallery":
 		if t.step/900%2 == 1 {
 			return t.turnPages()
@@ -99,6 +101,21 @@ func (t *timed) typeText() (x, y int, down bool, err error) {
 		return 140, 760, true, nil // the key that hides the keyboard
 	}
 	return 0, 0, false, nil
+}
+
+// rescan taps the Wi-Fi app's scan button now and then, and pulls the list.
+// It taps no network: that could join a stranger's.
+func (t *timed) rescan() (x, y int, down bool, err error) {
+	n := t.step % 1000
+	switch {
+	case n < 5:
+		return 440, 40, true, nil
+	case n < 10:
+		return 440, 40, false, nil
+	case n%200 >= 50 && n%200 < 80:
+		return 240, 300 + (n%200-50)*10, true, nil
+	}
+	return 240, 590, false, nil
 }
 
 // turnPages opens the gallery's second page, flicks it, goes back, and opens

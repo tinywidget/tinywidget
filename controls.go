@@ -186,3 +186,48 @@ func (s *Stack) Layout(c Constraints) Size {
 	}
 	return size
 }
+
+// Visibility shows its child, or nothing at all, not even a gap.
+type Visibility struct {
+	Node
+	Visible *Value[bool]
+	Child   Widget
+	shown   bool // the child is mounted
+}
+
+func (v *Visibility) Mount() {
+	v.shown = v.Visible.Get()
+	v.Visible.watch(&v.Node, v.changed)
+}
+
+func (v *Visibility) Unmount() { v.Visible.unwatch(&v.Node) }
+
+func (v *Visibility) changed() {
+	if v.shown == v.Visible.Get() {
+		return
+	}
+	v.shown = !v.shown
+	if v.shown {
+		mount(v.app, v.layer, &v.Node, v.Child)
+	} else {
+		v.MarkPaint() // what it covered
+		unmount(v.Child)
+	}
+	v.markChildren()
+}
+
+func (v *Visibility) ChildCount() int {
+	if v.shown {
+		return 1
+	}
+	return 0
+}
+
+func (v *Visibility) ChildAt(int) Widget { return v.Child }
+
+func (v *Visibility) Layout(c Constraints) Size {
+	if !v.shown {
+		return Size{}
+	}
+	return layoutOnly(v.Child, c)
+}

@@ -22,7 +22,8 @@ text that shows the count.
 ## Try the examples
 
 `counter`, `elements` (a list with buttons), `form` (text fields and the
-keyboard) and `gallery` (all widgets).
+keyboard), `gallery` (all widgets) and `wifi` (shows the networks around and
+joins one).
 
 On a PC:
 
@@ -34,6 +35,10 @@ repository:
 
     cd backend/jc4880
     tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/elements
+
+On the PC, `wifi` uses a pretend radio, whose networks have the password
+"password". On the board it also needs `tiny_esp_hosted` next to this
+repository.
 
 ## Tests
 

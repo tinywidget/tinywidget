@@ -86,10 +86,15 @@ func (a *App) setInset(h int) {
 	}
 }
 
+// insetUser is a widget whose layout depends on App.inset.
+type insetUser interface{ insetChanged() }
+
+func (s *Scaffold) insetChanged()   { s.markChildren() }
+func (d *dialogHost) insetChanged() { d.markChildren() }
+
 func insetChanged(w Widget) {
-	switch w.(type) {
-	case *Scaffold, *dialogHost:
-		w.Base().markChildren()
+	if s, ok := w.(insetUser); ok {
+		s.insetChanged()
 	}
 	for i := range w.ChildCount() {
 		insetChanged(w.ChildAt(i))

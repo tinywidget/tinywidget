@@ -8,6 +8,8 @@ import "slices"
 type Value[T comparable] struct {
 	v         T
 	listeners []listener
+	telling   int  // how many Sets are telling the listeners right now
+	gone      bool // some listeners left meanwhile
 }
 
 // NewValue makes a value that starts as v.
@@ -22,14 +24,23 @@ func (v *Value[T]) Set(to T) {
 		return
 	}
 	v.v = to
-	for _, f := range v.listeners {
-		f.changed()
+	// Listeners may come and go meanwhile, when a change hides a widget.
+	v.telling++
+	for i := 0; i < len(v.listeners); i++ {
+		if f := v.listeners[i].changed; f != nil {
+			f()
+		}
+	}
+	v.telling--
+	if v.gone && v.telling == 0 {
+		v.gone = false
+		v.listeners = slices.DeleteFunc(v.listeners, func(l listener) bool { return l.changed == nil })
 	}
 }
 
 type listener struct {
-	owner   *Node // nil for Listen
-	changed func()
+	owner   *Node  // nil for Listen
+	changed func() // nil if it left during a Set
 }
 
 // Listen calls f after every change.
@@ -39,6 +50,15 @@ func (v *Value[T]) Listen(f func()) { v.listeners = append(v.listeners, listener
 func (v *Value[T]) watch(n *Node, f func()) { v.listeners = append(v.listeners, listener{n, f}) }
 
 func (v *Value[T]) unwatch(n *Node) {
+	if v.telling > 0 {
+		for i := range v.listeners {
+			if v.listeners[i].owner == n {
+				v.listeners[i] = listener{}
+				v.gone = true
+			}
+		}
+		return
+	}
 	v.listeners = slices.DeleteFunc(v.listeners, func(l listener) bool { return l.owner == n })
 }
 

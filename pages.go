@@ -63,11 +63,41 @@ func (a *App) Pop() {
 	a.updateShown()
 }
 
+// PopTo goes back until the page with the root w is on top. It does nothing
+// if there is no such page below.
+func (a *App) PopTo(w Widget) {
+	at := -1
+	for i, p := range a.pages[:len(a.pages)-1] {
+		if p.root == w {
+			at = i
+		}
+	}
+	if at < 0 {
+		return
+	}
+	for a.pages[len(a.pages)-1].modal {
+		a.Pop()
+	}
+	n := len(a.pages) - 1
+	if n <= at {
+		return
+	}
+	// The top page slides away. Those between go unseen.
+	a.leavePage()
+	top := a.pages[n]
+	for _, p := range a.pages[at+1 : n] {
+		a.dropPage(p)
+	}
+	clear(a.pages[at+2:])
+	a.pages = append(a.pages[:at+1], top)
+	a.Pop()
+}
+
 // CanPop reports whether there is a page or dialog that Pop would close.
 func (a *App) CanPop() bool { return len(a.pages) > 1 }
 
 // ShowDialog shows w, usually an *AlertDialog, above the present page until
-// Pop. A tap next to it closes it too.
+// Pop. A tap next to it closes it too, unless it is Persistent.
 func (a *App) ShowDialog(w Widget) {
 	a.leavePage()
 	a.addPage(&dialogHost{Child: w}, true)
@@ -302,6 +332,9 @@ func (d *dialogHost) Layout(c Constraints) Size {
 
 // Pointer closes the dialog after a tap next to it.
 func (d *dialogHost) Pointer(e PointerEvent) {
+	if a, ok := d.Child.(*AlertDialog); ok && a.Persistent {
+		return
+	}
 	if e.Kind == PointerUp {
 		d.app.Pop()
 	}
@@ -314,6 +347,8 @@ type AlertDialog struct {
 	Text    string
 	Content Widget   // below the text, if set
 	Actions []Widget // usually TextButtons, on the right at the bottom
+	// Persistent dialogs stay when someone taps next to them.
+	Persistent bool
 
 	body Widget
 	text Text

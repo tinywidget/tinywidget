@@ -157,6 +157,41 @@ func (r *tester) wait(steps int) {
 	}
 }
 
+func TestPopTo(t *testing.T) {
+	first := &tw.Scaffold{}
+	r := start(t, 320, 480, first)
+	text := tw.NewValue("x")
+	var pages []tw.Widget
+	for range 3 {
+		pages = append(pages, &tw.Scaffold{Body: &tw.Text{Value: text}})
+		r.app.Push(pages[len(pages)-1])
+	}
+	r.app.ShowDialog(&tw.AlertDialog{Title: "D"})
+	r.app.PopTo(pages[2])
+	r.settle()
+	if text.Listeners() != 3 {
+		t.Error("only the dialog should go;", text.Listeners(), "pages are left of 3")
+	}
+	r.app.PopTo(&tw.Scaffold{}) // not there
+	r.app.ShowDialog(&tw.AlertDialog{Title: "D"})
+	r.app.PopTo(first)
+	r.settle()
+	if text.Listeners() != 0 || r.app.CanPop() {
+		t.Error("not back at the first page:", text.Listeners())
+	}
+}
+
+func TestPersistentDialog(t *testing.T) {
+	r := start(t, 320, 480, &tw.Scaffold{})
+	r.app.ShowDialog(&tw.AlertDialog{Title: "Wait", Persistent: true})
+	r.settle()
+	r.finger(5, 5, true)
+	r.finger(5, 5, false)
+	if !r.app.CanPop() {
+		t.Error("a tap closed it")
+	}
+}
+
 // Whatever pages, dialogs and messages come and go, the screen must be what
 // painting everything afresh would give.
 func TestPagesPartialPaintMatchesFull(t *testing.T) {
@@ -176,6 +211,7 @@ func TestPagesPartialPaintMatchesFull(t *testing.T) {
 					&tw.Padding{Padding: tw.All(20), Child: &tw.Text{Value: text}},
 				}},
 				&tw.TextField{Label: "Field"},
+				&tw.Visibility{Visible: on, Child: &tw.Checkbox{Value: on}},
 				&tw.Container{Color: paint.Hex(uint32(rnd.Intn(1 << 24))), Height: 100},
 			}
 			rnd.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
