@@ -259,7 +259,7 @@ from their folders.
 
 ## Licence
 
-Copyright 2026 the tinywidget authors. Licensed under the Apache License,
+Copyright 2026 John Harris. Licensed under the Apache License,
 Version 2.0, see [LICENSE](LICENSE).
 
 [THIRD_PARTY.md](THIRD_PARTY.md) lists what comes from others: fonts, icons
