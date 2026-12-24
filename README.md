@@ -4,6 +4,17 @@ A UI toolkit for TinyGo on microcontrollers with a touchscreen, using
 Flutter's widget names and layout rules. The same app runs in a window on a PC
 and on the board.
 
+<p align="center">
+  <img src="docs/gallery.png" width="30%" alt="Buttons, a checkbox, switches and progress indicators">
+  <img src="docs/dialog.png" width="30%" alt="A dialog above a darkened page">
+  <img src="docs/dark.png" width="30%" alt="The same page in the dark theme, with a message at the bottom">
+</p>
+<p align="center">
+  <img src="docs/list.png" width="30%" alt="A list of chemical elements with a button in each row">
+  <img src="docs/keyboard.png" width="30%" alt="A form with text fields and the on-screen keyboard">
+  <img src="docs/wifi.png" width="30%" alt="A list of Wi-Fi networks with signal strength and locks">
+</p>
+
 ```go
 count := tw.NewValue(0)
 page := &tw.Center{Child: &tw.Column{
@@ -253,7 +264,8 @@ The toolkit's own tests:
     go test ./...
 
 The backends and `tools/genfont` are Go modules of their own; run their tests
-from their folders.
+from their folders. `go run ./tools/screenshots` makes the pictures above again
+after a change to how things look.
 
 ## Licence
 
