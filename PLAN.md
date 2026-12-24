@@ -135,6 +135,7 @@ DMA wait now do.
 | `backend/desktop` | Ebitengine window | exists |
 | `backend/web` | a canvas in the browser | exists |
 | `cmd/pad` | live preview in the browser; see Playground below | exists |
+| `playground` | the website with an editor; see Playground below | exists, not online yet |
 | `backend/jc4880` | the Guition board, with its drivers in `internal` | exists |
 | `backend/jc4880/wifi` | the Wi-Fi test app and its radio; a module of its own, because it needs `tiny_esp_hosted` | exists |
 | `examples/counter` | the smallest app | exists |
@@ -475,14 +476,31 @@ Something like DartPad: write an app in the browser and use it at once.
 | --- | --- | --- |
 | 1 | `backend/web` | done |
 | 2 | `cmd/pad`: the page follows the files of an editor on the same PC | done |
-| 3 | a website with an editor, problems by line, examples, links to share | next |
-| 4 | completion, formatting, download as a project, "does it fit the board?" | |
+| 3 | a website with an editor, problems by line, examples, links to share | works, not online yet |
+| 4 | completion, formatting, download as a project, "does it fit the board?" | formatting and completion of the toolkit are done |
 | 5 | flash a board, through a small helper on the PC | |
 
-The website needs no server that compiles. Go's own compiler and linker, built
-as WebAssembly, ran in Node on 2026-12-23: about 18 MB to download once, 3.5 s for
-the first run and about 2 s for each one after that. Code from others has to run
-in a sandboxed frame of another origin.
+The website needs no server that compiles, because Go's own compiler and linker
+run in the browser as WebAssembly. In Chromium on the PC, 2026-12-23: 19.7 MB to
+download once, then 1.8 s for the first program and 0.6 s for each one after that.
+The examples come compiled and need none of this.
+
+`playground/main.go` writes the website to a folder: the tools, what the compiler
+made of the packages that can be imported, the examples, and `playground/site`.
+`playground/editor` is only needed to change the editor, which is CodeMirror
+(`npm ci && npm run build`; `npm test` needs a finished `playground/dist`). All of it belongs to one version of Go, so it has to be
+made again for a new one.
+
+Completion uses `words.json`, which `playground/words.go` makes from the toolkit's
+source: names, comments, fields, and what fits each type. `editor/complete.js` finds
+the place in the code by its brackets, because code is seldom complete while someone
+types. It doesn't know the types of someone's own variables, so `count.` lists
+nothing yet. That needs `go/types` in the helper.
+
+Apps run in a frame with `sandbox="allow-scripts"` and a policy that allows no
+downloads. So it is a stranger to the page, which may be on the same server. Code
+from a link starts only after someone presses Run. An app that never stops can
+still block its frame, and in some browsers the page, until the tab is closed.
 
 ## Decisions
 

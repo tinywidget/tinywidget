@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Apps run in here. The page puts it in a sandbox, so it is a stranger to the
+website, and may load nothing. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'">
+<title>App</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #888; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<canvas></canvas>
+<script>/* wasm_exec.js */</script>
+<script>
+  const tell = (kind, text) => parent.postMessage({ kind, text }, "*");
+  console.log = (...args) => tell("print", args.join(" "));
+  let ended = false;
+  const end = (text) => { ended = true; tell("ended", text); };
+  addEventListener("error", (e) => { if (ended) e.preventDefault(); });
+  addEventListener("message", async ({ source, data }) => {
+    if (source !== parent) return;
+    if (data.kind === "dark") return globalThis.tinywidget?.setDark?.(data.dark);
+    if (data.kind !== "run" || globalThis.tinywidget) return;
+    globalThis.tinywidget = { ...data.settings, canvas: document.querySelector("canvas") };
+    try {
+      const go = new Go();
+      const { instance } = await WebAssembly.instantiate(data.wasm, go.importObject);
+      tell("started");
+      await go.run(instance);
+      end();
+    } catch (e) {
+      end(String(e));
+    }
+  });
+  tell("ready");
+</script>

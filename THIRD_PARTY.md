@@ -9,6 +9,7 @@ contains the work below. The texts of the other licences are in
 | Go fonts, converted to bitmaps | `paint/fonts` | Bigelow & Holmes | BSD 3-clause, `go-fonts.txt` |
 | Icons, except Shift and ShiftLock, converted to bitmaps | `paint/icons`, `tools/genfont/icons` | Google's Material Icons | Apache 2.0, `LICENSE` |
 | Display and DMA drivers, ported from C to Go | `backend/internal/dsi`, `st7701`, `ppa`, `qspi` and `axs15231b` | Espressif's ESP-IDF 5.5.1 and 5.5.2, and `esp_lcd_axs15231b` | Apache 2.0, `LICENSE` |
+| The editor of the playground, bundled into one file | `playground/site/editor.js` | CodeMirror and Lezer | MIT, `codemirror.txt` |
 | Voltage adjustment in a test program, ported from C to Go | `backend/jc4880/cmd/coreclock` | Espressif's ESP-IDF 5.5.1, `pmu_pvt.c` | Apache 2.0, `LICENSE` |
 | The Guition panel's table of settings | `backend/internal/st7701` | Guition's edition of Espressif's `esp_lcd_st7701_mipi.c`, copyright 2023-2024 Espressif Systems (Shanghai) CO LTD | Apache 2.0, `LICENSE` |
 | The Waveshare panels' tables of settings | `backend/internal/st7701` and `axs15231b` | Waveshare's `esp32_p4_wifi6_touch_lcd_4_3` and `ESP32-S3-Touch-LCD-3.5B` | Apache 2.0, `LICENSE` |

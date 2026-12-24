@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>TinyWidget playground</title>
+<meta name="description" content="Write apps for small touchscreens in Go, and use them right here.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; frame-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1>TinyWidget</h1>
+  <label>Example <select id="example"></select></label>
+  <button id="run" class="main" title="Ctrl+Enter">Run</button>
+  <button id="format" title="gofmt, Ctrl+S">Format</button>
+  <button id="share">Share</button>
+  <span id="status" role="status"></span>
+</header>
+<main>
+  <div id="left">
+    <nav id="files" aria-label="Files"></nav>
+    <div id="editor"></div>
+    <section id="problems" aria-label="Problems" hidden></section>
+    <section id="printed" aria-label="Printed" hidden></section>
+  </div>
+  <div id="right">
+    <div id="settings">
+      <label>Screen <select id="screen">
+        <option value="480x800">480 × 800</option>
+        <option value="320x480c">320 × 480, compact</option>
+        <option value="800x480">800 × 480, on its side</option>
+      </select></label>
+      <label><input type="checkbox" id="dark"> Dark theme</label>
+      <button id="restart">Restart</button>
+    </div>
+    <div id="stage"><p id="hint"></p></div>
+  </div>
+</main>
+<footer>
+  Write a function <code>New</code> that returns a widget. <kbd>Ctrl</kbd>+<kbd>Space</kbd> shows what fits. Your code stays in this browser unless you share it.
+  <a href="https://github.com/tinywidget/tinywidget">TinyWidget on GitHub</a>
+  <a href="licences.txt">Licences</a>
+</footer>
+<script type="module" src="main.js"></script>
+</html>

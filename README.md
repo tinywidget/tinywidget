@@ -78,6 +78,22 @@ arguments. If yours needs some, write a small program that calls
 starts again from the beginning. The browser runs it with Go and not TinyGo, so
 try it on the board too.
 
+### Without installing anything
+
+[playground](playground) makes a website where people write an app in the browser
+and use it next to the code. Go's compiler runs in the browser too, so any web
+server will do:
+
+    go run ./playground -http localhost:8018
+
+While you type, the editor completes widgets, their fields and the values that
+fit; Ctrl+Space asks for the list. Hover over a name to read what it is for.
+
+The examples start at once. The first change downloads about 20 MB, once; after
+that a program takes about a second to build. Code can be shared as a link, and
+runs in a sandbox. Apps can import the toolkit and the usual packages for
+calculating and text, but not files or the network.
+
 ### On a board
 
 On the Guition board:
