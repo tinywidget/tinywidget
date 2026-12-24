@@ -136,7 +136,7 @@ DMA wait now do.
 | `backend/desktop` | Ebitengine window | exists |
 | `backend/web` | a canvas in the browser | exists |
 | `cmd/pad` | live preview in the browser; see Playground below | exists |
-| `playground` | the website with an editor; see Playground below | exists, not online yet |
+| `playground` | the website with an editor; see Playground below | exists; `.github/workflows/playground.yml` publishes it |
 | `backend/jc4880` | the Guition board, with its drivers in `internal` | exists |
 | `backend/jc4880/wifi` | the Wi-Fi test app and its radio; a module of its own, because it needs `tiny_esp_hosted` | exists |
 | `examples/counter` | the smallest app | exists |
@@ -477,7 +477,7 @@ Something like DartPad: write an app in the browser and use it at once.
 | --- | --- | --- |
 | 1 | `backend/web` | done |
 | 2 | `cmd/pad`: the page follows the files of an editor on the same PC | done |
-| 3 | a website with an editor, problems by line, examples, links to share | works, not online yet |
+| 3 | a website with an editor, problems by line, examples, links to share | done |
 | 4 | completion, formatting, download as a project, "does it fit the board?" | formatting and completion of the toolkit are done |
 | 5 | flash a board, through a small helper on the PC | |
 

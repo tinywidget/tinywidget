@@ -80,9 +80,9 @@ try it on the board too.
 
 ### Without installing anything
 
-[playground](playground) makes a website where people write an app in the browser
-and use it next to the code. Go's compiler runs in the browser too, so any web
-server will do:
+In the [playground](https://tinywidget.github.io/tinywidget/), you write an app in
+the browser and use it next to the code. Go's compiler runs in the browser too, so
+any web server can show the site. To run it on your computer:
 
     go run ./playground -http localhost:8018
 
