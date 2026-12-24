@@ -133,6 +133,8 @@ DMA wait now do.
 | `scroll` | scroll physics | exists |
 | `paint/icons`, `tools/genfont/icons` | icons and their generator | exists |
 | `backend/desktop` | Ebitengine window | exists |
+| `backend/web` | a canvas in the browser | exists |
+| `cmd/pad` | live preview in the browser; see Playground below | exists |
 | `backend/jc4880` | the Guition board, with its drivers in `internal` | exists |
 | `backend/jc4880/wifi` | the Wi-Fi test app and its radio; a module of its own, because it needs `tiny_esp_hosted` | exists |
 | `examples/counter` | the smallest app | exists |
@@ -464,6 +466,23 @@ with and without it, and 180 MHz. If the adjustment stops the damage:
 3. offer it to TinyGo, and remove it here once a release has it.
 
 The Waveshare P4 board may need the same; nobody has run it yet.
+
+## Playground
+
+Something like DartPad: write an app in the browser and use it at once.
+
+| # | Build | State |
+| --- | --- | --- |
+| 1 | `backend/web` | done |
+| 2 | `cmd/pad`: the page follows the files of an editor on the same PC | done |
+| 3 | a website with an editor, problems by line, examples, links to share | next |
+| 4 | completion, formatting, download as a project, "does it fit the board?" | |
+| 5 | flash a board, through a small helper on the PC | |
+
+The website needs no server that compiles. Go's own compiler and linker, built
+as WebAssembly, ran in Node on 2026-12-23: about 18 MB to download once, 3.5 s for
+the first run and about 2 s for each one after that. Code from others has to run
+in a sandboxed frame of another origin.
 
 ## Decisions
 

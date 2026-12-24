@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>TinyWidget pad</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --back: light-dark(#eceaf0, #17161a); --front: light-dark(#1d1b20, #e8e4ee);
+    --bar: light-dark(#fbf9fe, #232127); --line: light-dark(#d5d0dc, #3b3842);
+    --soft: light-dark(#5f5a68, #a39dae); --bad: light-dark(#b3261e, #ffb4ab);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--back); color: var(--front); font: 14px/1.45 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
+  select, button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; min-height: 32px; }
+  select { background: var(--bar); }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--soft); }
+  :focus-visible { outline: 2px solid #7f67be; outline-offset: 1px; }
+  label { display: flex; align-items: center; gap: 6px; }
+  #status { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
+  #status.bad { color: var(--bad); }
+  main { flex: 1; min-height: 0; padding: 14px; display: grid; place-items: center; container-type: size; }
+  /* As large as the board's screen has pixels, or as there is room. */
+  iframe { border: 0; border-radius: 6px; box-shadow: 0 2px 14px #0004; aspect-ratio: var(--w) / var(--h);
+    width: min(100cqw, calc(var(--w) * 1px), calc(100cqh * var(--w) / var(--h))); }
+  section { max-height: 38dvh; overflow: auto; background: var(--bar); border-top: 1px solid var(--line); padding: 8px 12px; font: 13px/1.5 ui-monospace, monospace; }
+  #problems p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #problems a { color: var(--bad); }
+  #printed { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<header>
+  <label id="chooser">App <select id="app"></select></label>
+  <label>Screen <select id="screen">
+    <option value="480x800">480 × 800</option>
+    <option value="320x480c">320 × 480, compact</option>
+    <option value="800x480">800 × 480, on its side</option>
+  </select></label>
+  <label><input type="checkbox" id="dark"> Dark theme</label>
+  <button id="again">Restart</button>
+  <span id="status" role="status">Connecting…</span>
+</header>
+<main></main>
+<section id="problems" aria-label="Problems" hidden></section>
+<section id="printed" aria-label="Printed" hidden></section>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let status, frame, shown = 0, reachable = false, ended = false;
+
+  try { // what was chosen the last time
+    $("screen").value = localStorage.screen ?? "480x800";
+    $("dark").checked = localStorage.dark === "true";
+  } catch {}
+  if (!$("screen").value) $("screen").selectedIndex = 0;
+  const remember = () => { try { localStorage.screen = $("screen").value; localStorage.dark = $("dark").checked; } catch {} };
+
+  function restart() {
+    frame?.remove();
+    frame = undefined;
+    ended = false;
+    $("printed").textContent = "";
+    $("printed").hidden = true;
+    shown = status.version;
+    if (!shown) return;
+    const [, width, height, compact] = $("screen").value.match(/(\d+)x(\d+)(c?)/);
+    const want = new URLSearchParams({ width, height });
+    if (compact) want.set("compact", "");
+    if ($("dark").checked) want.set("dark", "");
+    frame = document.createElement("iframe");
+    frame.title = "The app";
+    frame.style.setProperty("--w", width);
+    frame.style.setProperty("--h", height);
+    frame.src = "/app?" + want;
+    document.querySelector("main").append(frame);
+  }
+
+  function show() {
+    const n = status?.problems?.length ?? 0;
+    $("status").className = !reachable || n || ended ? "bad" : "";
+    $("status").textContent = !reachable ? "pad isn't running"
+      : status.building ? "Building…"
+      : n ? (n === 1 ? "1 problem" : n + " problems") + (shown ? ", this is the last version that worked" : "")
+      : ended ? "The app has stopped"
+      : "Built in " + status.took + " ms";
+  }
+
+  function link(p) {
+    const a = document.createElement("a");
+    a.textContent = p.file + ":" + p.line + (p.col ? ":" + p.col : "");
+    a.title = "Open in VS Code";
+    a.href = "vscode://file" + encodeURI((p.path[0] === "/" ? "" : "/") + p.path.replaceAll("\\", "/")) + ":" + p.line + ":" + (p.col || 1);
+    return a;
+  }
+
+  const events = new EventSource("/events");
+  events.onerror = () => { reachable = false; show(); }; // it tries again by itself
+  events.onmessage = (e) => {
+    reachable = true;
+    status = JSON.parse(e.data);
+    $("chooser").hidden = status.apps.length < 2;
+    $("app").replaceChildren(...status.apps.map((name, i) => new Option(name, i)));
+    $("app").value = status.app;
+    document.title = status.apps[status.app] + " – TinyWidget pad";
+    if (status.version !== shown) restart();
+    $("problems").hidden = !status.problems?.length;
+    $("problems").replaceChildren(...(status.problems ?? []).map((p) => {
+      const line = document.createElement("p");
+      if (p.file) line.append(link(p), " ");
+      line.append(p.text);
+      return line;
+    }));
+    show();
+  };
+
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== frame?.contentWindow) return;
+    if (e.data.text) {
+      const box = $("printed");
+      box.hidden = false;
+      box.append(e.data.text + "\n");
+      while (box.childNodes.length > 500) box.firstChild.remove();
+      box.scrollTop = box.scrollHeight;
+    }
+    if (e.data.kind === "ended") {
+      ended = true;
+      show();
+      // What went wrong is above the list of calls that led to it.
+      const text = [...$("printed").childNodes].find((n) => n.data.startsWith("panic:"));
+      if (text) {
+        const range = document.createRange();
+        range.selectNode(text);
+        $("printed").scrollTop += range.getBoundingClientRect().top - $("printed").getBoundingClientRect().top - 8;
+      }
+    }
+  });
+
+  $("app").onchange = () => fetch("/choose", { method: "POST", body: new URLSearchParams({ app: $("app").value }) });
+  $("screen").onchange = () => { remember(); restart(); };
+  $("again").onclick = () => { restart(); show(); };
+  $("dark").onchange = () => { remember(); frame?.contentWindow.tinywidget?.setDark?.($("dark").checked); };
+</script>
+</html>

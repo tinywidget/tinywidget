@@ -57,6 +57,29 @@ also needs [Ebitengine's packages](https://ebitengine.org/en/documents/install.h
 | `gallery` | every widget, pages, dialogs, the dark theme |
 | `wifi` | networks around, joining one; on the PC a pretend radio, password "password" |
 
+### In the browser, with live preview
+
+    go run ./cmd/pad ./examples/...
+
+shows them at http://localhost:8017, with a menu to choose one, both sizes of
+screen and the dark theme. Save a file, and about half a second later the page
+has the new version. If it doesn't compile, the page lists the problems, with
+links that open them in VS Code, and keeps the last version that worked. What
+the app prints is there too.
+
+This works for your own app as well, from its folder:
+
+    go run github.com/tinywidget/tinywidget/cmd/pad .
+
+It has to be a package with a function `New` that returns the widget and needs no
+arguments. If yours needs some, write a small program that calls
+[`web.Run`](backend/web/web_js.go), such as
+[backend/web/cmd/wifi](backend/web/cmd/wifi/main.go). After each change the app
+starts again from the beginning. The browser runs it with Go and not TinyGo, so
+try it on the board too.
+
+### On a board
+
 On the Guition board:
 
     cd backend/jc4880

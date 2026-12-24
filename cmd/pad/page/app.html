@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>App</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #888; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<canvas></canvas>
+<script src="/wasm_exec.js"></script>
+<script>
+  // This page is made anew for each build. pad.html is around it.
+  const tell = (kind, text) => parent.postMessage({ kind, text }, location.origin);
+  const log = console.log;
+  console.log = (...args) => { log(...args); tell("print", args.join(" ")); };
+  const want = new URLSearchParams(location.search);
+  globalThis.tinywidget = {
+    canvas: document.querySelector("canvas"),
+    width: Number(want.get("width")), height: Number(want.get("height")),
+    compact: want.has("compact"), dark: want.has("dark"),
+  };
+  // After the end, the browser still calls the program for the next frame.
+  let ended = false;
+  const end = (text) => { ended = true; tell("ended", text); };
+  addEventListener("error", (e) => { if (ended) e.preventDefault(); });
+  (async () => {
+    const go = new Go();
+    const { instance } = await WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject);
+    tell("started");
+    await go.run(instance);
+    end();
+  })().catch((e) => end(String(e)));
+</script>
