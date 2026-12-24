@@ -39,7 +39,7 @@ const (
 
 // Theme is the look of an app.
 type Theme struct {
-	Colors ColorScheme
+	Colors ColorScheme // ones that aren't set are Light's, or those around a Themed
 	// Sizes that are 0, and fonts that are nil, are the board's. Light and Dark
 	// have none of their own, so they fit every board.
 	Sizes

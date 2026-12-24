@@ -55,8 +55,9 @@ func buttonSize(n *Node, label string) Size {
 }
 
 func paintButton(c *paint.Canvas, n *Node, label string, back, text paint.Color) {
-	f := n.Theme().Fonts[LabelLarge]
-	c.RRect(paint.XYWH(0, 0, n.size.W, n.size.H), n.size.H/2, back)
+	t := n.Theme()
+	f := t.Fonts[LabelLarge]
+	c.RRect(paint.XYWH(0, 0, n.size.W, n.size.H), t.ButtonRadius, back)
 	c.Text(f, (n.size.W-f.Width(label))/2, (n.size.H-f.Height())/2, label, text)
 }
 

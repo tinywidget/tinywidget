@@ -286,7 +286,7 @@ func (s *SingleChildScrollView) capture(v *viewport) {
 	a.canvas = paint.NewCanvas(s.behind.Pix, w, h)
 	a.shift = paint.Point{X: -s.abs.X0, Y: -s.abs.Y0}
 	all := a.canvas.Clip
-	a.canvas.Fill(all, a.theme.Colors.Surface.WithOpacity(100))
+	a.canvas.Fill(all, s.layer.theme.Colors.Surface.WithOpacity(100))
 	a.until, a.done = &s.Node, false
 	if v == nil {
 		a.paint(s.layer.page.root, s.abs)

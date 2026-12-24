@@ -100,14 +100,18 @@ func (t *TextField) Mount() {
 	t.eye.Icon = icons.Visibility
 	t.eye.OnPressed = func() {
 		t.visible = !t.visible
-		t.eye.Color = paint.Color(0)
-		if t.visible {
-			t.eye.Color = t.Theme().Colors.Primary
-		}
+		t.colorEye()
 		t.showCursor()
 		t.MarkPaint()
 	}
 	t.app.keyboard.prepare(t.app)
+}
+
+func (t *TextField) colorEye() {
+	t.eye.Color = paint.Color(0)
+	if t.visible {
+		t.eye.Color = t.Theme().Colors.Primary
+	}
 }
 
 func (t *TextField) Unmount() {
@@ -137,6 +141,7 @@ func (t *TextField) Layout(c Constraints) Size {
 		size.W = 75 * th.Grid
 	}
 	if t.ObscureText {
+		t.colorEye() // the theme may be another one
 		s := LayoutChild(&t.eye, Constraints{0, size.W, 0, th.FieldHeight})
 		PlaceChild(&t.eye, size.W-s.W-th.Grid, (th.FieldHeight-s.H)/2)
 	}
@@ -151,7 +156,7 @@ func (t *TextField) Layout(c Constraints) Size {
 // textArea is where the text goes.
 func (t *TextField) textArea() paint.Rect {
 	th := t.Theme()
-	r := paint.Rect{X0: 4 * th.Grid, X1: t.size.W - 4*th.Grid, Y1: th.FieldHeight - 3*th.Grid}
+	r := paint.Rect{X0: th.FieldPad, X1: t.size.W - th.FieldPad, Y1: th.FieldHeight - 3*th.Grid}
 	r.Y0 = r.Y1 - th.Fonts[BodyMedium].Height()
 	if t.ObscureText {
 		r.X1 -= t.eye.size.W - 2*th.Grid
@@ -240,12 +245,12 @@ func (t *TextField) Paint(c *paint.Canvas) {
 	}
 	if t.hasError() {
 		mark = col.Error
-		c.Text(th.Fonts[BodySmall], 4*grid, th.FieldHeight+grid, t.Error.Get(), col.Error)
+		c.Text(th.Fonts[BodySmall], th.FieldPad, th.FieldHeight+grid, t.Error.Get(), col.Error)
 	}
 	// The box has round corners at the top only.
 	h := th.FieldHeight
-	c.RRect(paint.XYWH(0, 0, t.size.W, h), 3*grid/2, col.SurfaceContainerHighest)
-	c.Fill(paint.Rect{Y0: h - 2*grid, X1: t.size.W, Y1: h}, col.SurfaceContainerHighest)
+	c.RRect(paint.XYWH(0, 0, t.size.W, h), th.FieldRadius, col.SurfaceContainerHighest)
+	c.Fill(paint.Rect{Y0: h - max(min(th.FieldRadius, h/2), 0), X1: t.size.W, Y1: h}, col.SurfaceContainerHighest)
 	c.Fill(paint.Rect{Y0: h - line, X1: t.size.W, Y1: h}, mark)
 
 	text := t.Controller.text
@@ -255,7 +260,7 @@ func (t *TextField) Paint(c *paint.Canvas) {
 		oneLine(c, f, r.X0, (h-f.Height())/2, r.W(), t.Label, col.OnSurfaceVariant)
 		return
 	}
-	oneLine(c, th.Fonts[BodySmall], 4*grid, 2*grid, r.W(), t.Label, mark)
+	oneLine(c, th.Fonts[BodySmall], th.FieldPad, 2*grid, r.W(), t.Label, mark)
 
 	clip := c.Clip
 	c.Clip = clip.Intersect(paint.Rect{X0: r.X0 - 1, Y0: r.Y0, X1: r.X1, Y1: r.Y1}.Add(c.Origin))

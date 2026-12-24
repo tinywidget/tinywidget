@@ -48,7 +48,7 @@ func (a *App) Sliding() bool { return a.slide.page != nil }
 func (p *press) Pressed() bool { return p.pressed }
 
 // Numbers are all sizes except the fonts and the scale.
-func (s *Sizes) Numbers() [17]*int { return s.numbers() }
+func (s *Sizes) Numbers() [23]*int { return s.numbers() }
 
 // After reports whether a letter typed after s should be a capital.
 func (c TextCapitalization) After(s string) bool { return c.after(s) }

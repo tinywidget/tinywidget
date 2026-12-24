@@ -96,5 +96,5 @@ func (b *Card) ChildAt(int) Widget        { return b.Child }
 func (b *Card) Layout(c Constraints) Size { return pad(b.Child, b.Padding, c) }
 
 func (b *Card) Paint(c *paint.Canvas) {
-	c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), 4*b.Theme().Grid, b.Color.Or(b.Theme().Colors.SurfaceContainer))
+	c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), b.Theme().CardRadius, b.Color.Or(b.Theme().Colors.SurfaceContainer))
 }

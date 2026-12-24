@@ -133,7 +133,7 @@ func makeWords(all []listed, paths []string) (*words, error) {
 				case *types.Struct:
 					n.Kind, n.Type = "struct", "struct"
 					for f := range u.Fields() {
-						if f.Exported() && !f.Embedded() {
+						if shown(f) {
 							n.Fields = append(n.Fields, word{Name: f.Name(), Type: typeText(f.Type()), Doc: docs[f.Pos()]})
 							want(f.Type())
 						}
@@ -239,7 +239,7 @@ func fits(t types.Type, packages []*types.Package) (all []fit) {
 			return []fit{{Code: `"${}"`}}
 		}
 		return nil
-	case *types.Slice:
+	case *types.Slice, *types.Array:
 		return []fit{{Code: typeText(t) + "{\n\t${}\n}"}}
 	case *types.Signature:
 		return []fit{{Code: function(u)}}
@@ -318,11 +318,21 @@ func instance(g *types.Named, code string) (types.Type, string, error) {
 // usable says if others can fill in such a struct.
 func usable(s *types.Struct) bool {
 	for f := range s.Fields() {
-		if f.Exported() && !f.Embedded() {
+		if shown(f) {
 			return true
 		}
 	}
 	return s.NumFields() == 0
+}
+
+// shown says if others set such a field. They do with the Sizes in a Theme, but
+// not with the Node in a widget.
+func shown(f *types.Var) bool {
+	if !f.Exported() || !f.Embedded() {
+		return f.Exported()
+	}
+	s, ok := f.Type().Underlying().(*types.Struct)
+	return ok && usable(s)
 }
 
 // function is an empty function, with names for what it is given.

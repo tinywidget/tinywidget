@@ -51,7 +51,7 @@ func (v *viewport) mount(n *Node, src contents) {
 	if n.layer.page == nil {
 		panic("tinywidget: a scroll view inside another is not supported yet")
 	}
-	v.app, v.node, v.src = n.app, n, src
+	v.app, v.node, v.src, v.theme = n.app, n, src, n.theme
 	v.app.views = append(v.app.views, v)
 }
 
@@ -92,7 +92,7 @@ func (v *viewport) fillBlank() {
 	v.app.blit.Flush(v.ring, r)
 }
 
-func (v *viewport) background() paint.Color { return v.app.theme.Colors.Surface.WithOpacity(100) }
+func (v *viewport) background() paint.Color { return v.theme.Colors.Surface.WithOpacity(100) }
 
 // setHeight says how tall the contents are.
 func (v *viewport) setHeight(h int) {
@@ -108,7 +108,7 @@ func (v *viewport) repaint() {
 
 // reveal scrolls until y0 to y1 of the contents can be seen.
 func (v *viewport) reveal(y0, y1 int) {
-	margin := 4 * v.app.theme.Grid
+	margin := 4 * v.theme.Grid
 	top, h := v.offset, int(v.pos.View)
 	switch {
 	case y1+margin > top+h:
@@ -241,10 +241,10 @@ func (v *viewport) show(c *paint.Canvas) {
 	if total <= h {
 		return
 	}
-	g := v.app.theme.Grid // also the bar's width, and the gap beside it
+	g := v.theme.Grid // also the bar's width, and the gap beside it
 	size := max(h*h/total, 10*g)
 	y := (h - size) * v.offset / (total - h)
 	y0, y1 := min(max(y, 0), h-2*g), max(min(y+size, h), 2*g)
 	x := v.node.size.W - 2*g
-	c.Fill(paint.Rect{X0: x, Y0: y0, X1: x + g, Y1: y1}, v.app.theme.Colors.ScrollBar)
+	c.Fill(paint.Rect{X0: x, Y0: y0, X1: x + g, Y1: y1}, v.theme.Colors.ScrollBar)
 }

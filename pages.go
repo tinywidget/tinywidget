@@ -114,7 +114,7 @@ func (a *App) leavePage() {
 
 func (a *App) addPage(root Widget, modal bool) *page {
 	p := &page{root: root, level: len(a.pages), modal: modal, stale: true}
-	p.layer = layer{page: p, bounds: a.screen.bounds, needsLayout: true}
+	p.layer = layer{page: p, theme: &a.theme, bounds: a.screen.bounds, needsLayout: true}
 	a.pages = append(a.pages, p)
 	mount(a, &p.layer, nil, root)
 	a.updateShown()
@@ -300,7 +300,7 @@ func (a *App) paintPage(p *page, clip paint.Rect) {
 	} else if o := p.root.Base().opaquer; o == nil || !o.Opaque() {
 		if r := uncovered(p.root, clip, clip); !r.Empty() {
 			a.canvas.Clip, a.canvas.Origin = r, paint.Point{}
-			a.canvas.Fill(r, a.theme.Colors.Surface)
+			a.canvas.Fill(r, p.theme.Colors.Surface)
 		}
 	}
 	a.paint(p.root, clip)
@@ -384,12 +384,12 @@ func (d *AlertDialog) Pointer(PointerEvent) {} // so that taps don't reach the h
 func (d *AlertDialog) Layout(c Constraints) Size {
 	th := d.Theme()
 	d.text.Color = th.Colors.OnSurfaceVariant
-	d.column.Spacing, d.body.Padding = 5*th.Grid, All(7*th.Grid)
+	d.column.Spacing, d.body.Padding = 5*th.Grid, All(th.DialogPad)
 	return layoutOnly(&d.body, c)
 }
 
 func (d *AlertDialog) Paint(c *paint.Canvas) {
-	c.RRect(paint.XYWH(0, 0, d.size.W, d.size.H), 7*d.Theme().Grid, d.Theme().Colors.Dialog)
+	c.RRect(paint.XYWH(0, 0, d.size.W, d.size.H), d.Theme().DialogRadius, d.Theme().Colors.Dialog)
 }
 
 // actionBar puts a dialog's buttons next to each other on the right, or on top

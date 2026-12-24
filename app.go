@@ -83,7 +83,7 @@ func NewApp(d Display, p Pointer, root Widget) *App {
 	if a.blit == nil {
 		a.blit = softBlitter{}
 	}
-	a.theme.fill(d.Sizes())
+	a.theme.fill(&Light.Colors, d.Sizes())
 	w, h := d.Size()
 	a.screen.bounds = paint.Rect{X1: w, Y1: h}
 	a.screen.mark(a.screen.bounds)
@@ -107,22 +107,16 @@ func (a *App) OnScreen(w Widget) paint.Rect {
 func (a *App) Theme() *Theme { return &a.theme }
 
 // SetTheme changes the look of the whole app. The app copies the theme; call
-// this again after a change to it.
+// this again after a change to it. Colours that it doesn't set are those of
+// Light. For a part of the app, use Themed.
 func (a *App) SetTheme(t *Theme) {
 	a.theme = *t
-	a.theme.fill(a.display.Sizes())
+	a.theme.fill(&Light.Colors, a.display.Sizes())
 	for _, p := range a.pages {
 		p.needsLayout, p.stale = true, true
-		relayout(p.root)
+		retheme(p.root, &a.theme)
 	}
 	a.endSlide()
-	for _, v := range a.views {
-		v.fillBlank()
-		v.repaint() // lists build and lay out their rows again for this
-		if s, ok := v.src.(*SingleChildScrollView); ok {
-			relayout(s.Child)
-		}
-	}
 	a.keyboard.resize()
 	a.keyboard.stale = true
 	a.screen.mark(a.screen.bounds)

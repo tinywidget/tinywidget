@@ -91,6 +91,11 @@ test("generic widgets", () => {
   assert.match(at(a + "|}", true).get("Lerp").detail, /a tw.EdgeInsets/);
 });
 
+test("a theme's sizes", () => {
+  assert.deepEqual(at("var x = &tw.Themed{Data: tw.Theme{|}}", true).labels, ["Colors", "Sizes"]);
+  assert.equal(at("var x = tw.Sizes{CardR|}").get("CardRadius").code, "CardRadius: ${}");
+});
+
 test("a package that isn't imported", () => {
   const r = at("var x = &tw.Icon{Icon: |}");
   assert.deepEqual(r.get("icons.Check").needs, ["github.com/tinywidget/tinywidget/paint/icons"]);

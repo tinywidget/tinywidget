@@ -27,6 +27,16 @@ type Sizes struct {
 	Outline      int // how thick the line around a Checkbox or Switch is
 	KeyRowHeight int // the keyboard has four rows
 	KeyGap       int // on each side of a key
+
+	// How round corners are. -1 is square. More than half the height is round
+	// ends, as far as that goes.
+	ButtonRadius int // of FilledButton and TextButton
+	CardRadius   int
+	FieldRadius  int // of a TextField's upper corners
+	DialogRadius int
+
+	FieldPad  int // left and right in a TextField
+	DialogPad int // on all sides of an AlertDialog
 }
 
 // Regular suits about 220 pixels per inch, such as 480x800 on 4.3 inches.
@@ -41,6 +51,8 @@ var Regular = Sizes{
 	DragSlop: 10, TileHeight: 72, TilePad: 20, FieldHeight: 76,
 	ControlSize: 64, SwitchHeight: 42, KnobOn: 16, KnobOff: 11, Outline: 3,
 	KeyRowHeight: 72, KeyGap: 3,
+	ButtonRadius: 400, CardRadius: 16, FieldRadius: 6, DialogRadius: 28,
+	FieldPad: 16, DialogPad: 28,
 }
 
 // Compact suits about 165 pixels per inch, such as 320x480 on 3.5 inches.
@@ -56,6 +68,8 @@ var Compact = Sizes{
 	DragSlop: 8, TileHeight: 54, TilePad: 15, FieldHeight: 57,
 	ControlSize: 48, SwitchHeight: 32, KnobOn: 12, KnobOff: 8, Outline: 2,
 	KeyRowHeight: 54, KeyGap: 2,
+	ButtonRadius: 300, CardRadius: 12, FieldRadius: 4, DialogRadius: 21,
+	FieldPad: 12, DialogPad: 21,
 }
 
 // Px converts a size that suits Regular, such as an app's own margin, to this
@@ -71,11 +85,12 @@ func (s *Sizes) Icon(i *paint.Icon) *paint.Icon {
 }
 
 // numbers are all whole numbers in s.
-func (s *Sizes) numbers() [17]*int {
+func (s *Sizes) numbers() [23]*int {
 	return [...]*int{
 		&s.IconSize, &s.Grid, &s.AppBarHeight, &s.ButtonHeight, &s.ButtonPad, &s.TouchSlop,
 		&s.DragSlop, &s.TileHeight, &s.TilePad, &s.FieldHeight, &s.ControlSize, &s.SwitchHeight,
 		&s.KnobOn, &s.KnobOff, &s.Outline, &s.KeyRowHeight, &s.KeyGap,
+		&s.ButtonRadius, &s.CardRadius, &s.FieldRadius, &s.DialogRadius, &s.FieldPad, &s.DialogPad,
 	}
 }
 

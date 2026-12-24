@@ -5,6 +5,7 @@ import (
 
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/paint/fonts"
 	"github.com/tinywidget/tinywidget/paint/icons"
 	"github.com/tinywidget/tinywidget/widgettest"
 )
@@ -85,5 +86,51 @@ func TestDialogButtonsStack(t *testing.T) {
 		if !c.beside && (ra.Y1 != rb.Y0 || ra.X1 != rb.X1) {
 			t.Errorf("not stacked on the right: %v, %v", ra, rb)
 		}
+	}
+}
+
+// TestShapes changes corners, padding and a font for a part of the page.
+func TestShapes(t *testing.T) {
+	button, card := &tw.FilledButton{Label: "Go", OnPressed: func() {}}, &tw.Card{Padding: tw.All(40), Color: red}
+	field := &tw.TextField{Label: "Name"}
+	text := &tw.Text{Data: "Text"}
+	themed := &tw.Themed{Child: &tw.Column{Children: []tw.Widget{button, card, field, text}}}
+	r := start(t, 320, 480, themed)
+	corner := func(w tw.Widget) uint16 {
+		at := r.app.OnScreen(w)
+		return r.s.Pixels()[at.Y0*r.s.W+at.X0]
+	}
+	surface := tw.Light.Colors.Surface.Pixel()
+	r.settle()
+	if corner(button) != surface || corner(card) != surface || corner(field) != surface {
+		t.Errorf("corners aren't round: %x %x %x", corner(button), corner(card), corner(field))
+	}
+	high := text.Size().H
+	themed.Data.Sizes = tw.Sizes{ButtonRadius: -1, CardRadius: -1, FieldRadius: -1, FieldPad: 60,
+		Fonts: [5]*paint.Font{tw.BodyMedium: fonts.Regular18}}
+	themed.MarkLayout()
+	r.settle()
+	c := tw.Light.Colors
+	if corner(button) != c.Primary.Pixel() || corner(card) != red.Pixel() || corner(field) != c.SurfaceContainerHighest.Pixel() {
+		t.Errorf("corners aren't square: %x %x %x", corner(button), corner(card), corner(field))
+	}
+	if text.Size().H >= high {
+		t.Error("the text is as big as before")
+	}
+	at, back := r.app.OnScreen(field), c.SurfaceContainerHighest.Pixel()
+	for y := at.Y0 + 10; y < at.Y1-10; y++ {
+		for x := at.X0; x < at.X0+60; x++ {
+			if r.s.Pixels()[y*r.s.W+x] != back {
+				t.Fatalf("something in the padding at %d, %d", x, y)
+			}
+		}
+	}
+	// A very round field still has a straight lower edge.
+	themed.Data.Sizes = tw.Sizes{FieldRadius: 100}
+	themed.MarkLayout()
+	r.settle()
+	r.samePicture()
+	if at := r.app.OnScreen(field); r.s.Pixels()[(at.Y1-5)*r.s.W+at.X0] != back || corner(field) != surface {
+		t.Error("the round field looks wrong")
 	}
 }

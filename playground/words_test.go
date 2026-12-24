@@ -31,6 +31,7 @@ func TestWords(t *testing.T) {
 	has("func(string)", "func(s string) { ${} }")
 
 	has(tw+".Widget", "&"+tw+".ValueListenableBuilder[${T}]{${}}")
+	has(tw+".Sizes", tw+".Sizes{${}}")
 	has(tw+".Curve", tw+".EaseIn")
 
 	members := w.Packages[toolkit].Members

@@ -77,6 +77,7 @@ type Node struct {
 	app     *App
 	layer   *layer // the pixels it is painted in
 	parent  *Node  // nil at the top of a layer
+	theme   *Theme // of the app, or of the Themed around it
 	painter Painter
 	opaquer Opaquer
 
@@ -105,8 +106,9 @@ func (n *Node) Bounds() paint.Rect { return n.abs }
 // App is the app the widget is in, or nil.
 func (n *Node) App() *App { return n.app }
 
-// Theme is the app's theme. It is only there once the widget is mounted.
-func (n *Node) Theme() *Theme { return &n.app.theme }
+// Theme is the theme of the Themed around the widget, or the app's. It is only
+// there once the widget is mounted.
+func (n *Node) Theme() *Theme { return n.theme }
 
 // MarkPaint asks for the widget to be redrawn at its present size.
 func (n *Node) MarkPaint() {
@@ -135,6 +137,7 @@ func (n *Node) markChildren() {
 // contents of a scroll view.
 type layer struct {
 	page        *page // nil for a scroll view's contents
+	theme       *Theme
 	needsLayout bool
 	bounds      paint.Rect
 	damage      region
@@ -155,10 +158,17 @@ func (l *layer) mark(r paint.Rect) {
 // mount makes w and everything below it part of an app.
 func mount(app *App, l *layer, parent *Node, w Widget) {
 	n := w.Base()
+	theme := l.theme
+	if parent != nil {
+		theme = parent.theme
+	}
 	if n.kept {
 		n.kept = false
 		if n.layer == l {
 			n.parent = parent
+			if themeAround(w) != theme {
+				retheme(w, theme)
+			}
 			return
 		}
 		unmount(w) // its pixels are elsewhere now
@@ -166,7 +176,7 @@ func mount(app *App, l *layer, parent *Node, w Widget) {
 	if n.app != nil {
 		panic("tinywidget: a widget is used in two places")
 	}
-	n.app, n.layer, n.parent = app, l, parent
+	n.app, n.layer, n.parent, n.theme = app, l, parent, theme
 	n.painter, _ = w.(Painter)
 	n.opaquer, _ = w.(Opaquer)
 	n.drawn = paint.Rect{}

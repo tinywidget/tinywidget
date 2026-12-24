@@ -303,13 +303,41 @@ go func() {
 }()
 ```
 
-**Themes:** `app.SetTheme(&tw.Dark)`, or a copy of `tw.Light` with your own
-colours. `paint.Hex(0x6750A4)`, from `github.com/tinywidget/tinywidget/paint`, makes a colour.
+**Themes:** `app.SetTheme(&tw.Dark)` changes the whole app. A `Themed` changes what
+is inside it, and only what you set:
+
+```go
+&tw.Themed{
+	Data:  tw.Theme{Colors: tw.ColorScheme{Primary: paint.Hex(0x1F8A5B)}},
+	Child: page,
+}
+```
+
+The keyboard, dialogs and other pages aren't inside it. `paint.Hex`, from
+`github.com/tinywidget/tinywidget/paint`, makes a colour. A pressed button is a
+darker `Primary` unless you set `PrimaryPressed` too.
 
 **Sizes:** a theme also has the fonts and the size of every widget, in pixels.
 There are two sets: `tw.Regular` for about 220 pixels per inch, and
 `tw.Compact`, 3/4 of that, for about 165. The display picks one, and a theme
-can change any of them, such as `ButtonHeight`. Numbers in your own code are
+can change any of them, also how round corners are and how much space is in
+a field or a dialog:
+
+```go
+&tw.Themed{
+	Data: tw.Theme{Sizes: tw.Sizes{
+		ButtonRadius: 8, CardRadius: -1, // -1 is square
+		FieldPad:     24,
+		Fonts:        [5]*paint.Font{tw.BodyMedium: fonts.Regular18},
+	}},
+	Child: page,
+}
+```
+
+Fonts are pictures of letters, so there are only the sizes in
+`github.com/tinywidget/tinywidget/paint/fonts`, and `tools/genfont` makes others.
+
+Numbers in your own code are
 pixels and stay as they are. For ones that go with the sizes, use the theme's
 `Px`: `t.Px(24)` is 24 or 18. A `tw.Builder` gets the theme when it is put on
 the page:
@@ -344,7 +372,7 @@ lists the icons, and `go doc -all ./paint` has colours and drawing.
 
 | Group | Widgets |
 | --- | --- |
-| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Visibility, Builder, ValueListenableBuilder, AnimatedValueListenableBuilder |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Visibility, Builder, ValueListenableBuilder, AnimatedValueListenableBuilder, Themed |
 | Scrolling | ListView, SingleChildScrollView |
 | Display | Text, Image, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator |
 | Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField |
@@ -353,6 +381,7 @@ lists the icons, and `go doc -all ./paint` has colours and drawing.
 Differences from Flutter, besides `Value`:
 
 - The rows of a ListView all have the same height.
+- Flutter's Theme widget is called Themed, and its ThemeData is Theme.
 - AnimatedValueListenableBuilder does the work of TweenAnimationBuilder and of
   AnimatedContainer and its relatives.
 - There is no Positioned: in a Stack, use Align or Padding.
