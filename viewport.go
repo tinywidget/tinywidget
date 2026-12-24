@@ -108,14 +108,27 @@ func (v *viewport) repaint() {
 
 // reveal scrolls until y0 to y1 of the contents can be seen.
 func (v *viewport) reveal(y0, y1 int) {
+	most := Inf
+	if _, ok := v.src.(*ListView); ok {
+		// Rows only exist close to the visible ones, and this one has to.
+		most = v.tile * 3 / 2
+	}
+	if d := v.hidden(y0, y1); d != 0 {
+		v.pos.ScrollNear(v.pos.Goal()+float32(d), float32(most))
+	}
+}
+
+// hidden is how far to scroll until y0 to y1 of the contents can be seen.
+func (v *viewport) hidden(y0, y1 int) int {
 	margin := 4 * v.theme.Grid
-	top, h := v.offset, int(v.pos.View)
+	top, h := int(v.pos.Goal()), int(v.pos.View)
 	switch {
 	case y1+margin > top+h:
-		v.pos.ScrollTo(float32(y1 + margin - h))
+		return y1 + margin - h - top
 	case y0-margin < top:
-		v.pos.ScrollTo(float32(y0 - margin))
+		return y0 - margin - top
 	}
+	return 0
 }
 
 func (v *viewport) canScroll() bool { return v.pos.Content > v.pos.View }

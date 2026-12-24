@@ -35,6 +35,10 @@ func (b *IconButton) Layout(Constraints) Size {
 
 func (b *IconButton) Pointer(e PointerEvent) { b.handle(&b.Node, e, b.OnPressed) }
 
+func (b *IconButton) CanFocus() bool                { return b.OnPressed != nil }
+func (b *IconButton) Key(k Key) bool                { return tapKey(k, b.OnPressed) }
+func (b *IconButton) FocusShape() (paint.Rect, int) { return b.whole(), b.size.H / 2 }
+
 func (b *IconButton) Paint(c *paint.Canvas) {
 	col := &b.Theme().Colors
 	front := b.Color.Or(col.OnSurfaceVariant)

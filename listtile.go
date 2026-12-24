@@ -24,6 +24,10 @@ func (t *ListTile) ChildAt(i int) Widget {
 
 func (t *ListTile) Pointer(e PointerEvent) { t.handle(&t.Node, e, t.OnTap) }
 
+func (t *ListTile) CanFocus() bool                { return t.OnTap != nil }
+func (t *ListTile) Key(k Key) bool                { return tapKey(k, t.OnTap) }
+func (t *ListTile) FocusShape() (paint.Rect, int) { return t.whole(), 0 }
+
 func (t *ListTile) Layout(c Constraints) Size {
 	th := t.Theme()
 	size := c.Constrain(Size{c.MaxW, th.TileHeight})

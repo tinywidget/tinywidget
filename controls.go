@@ -34,6 +34,10 @@ func (b *Checkbox) Layout(Constraints) Size {
 
 func (b *Checkbox) Pointer(e PointerEvent) { b.handle(&b.Node, e, b.toggle) }
 
+func (b *Checkbox) CanFocus() bool                { return true }
+func (b *Checkbox) Key(k Key) bool                { return tapKey(k, b.toggle) }
+func (b *Checkbox) FocusShape() (paint.Rect, int) { return b.whole(), b.size.H / 2 }
+
 func (b *Checkbox) toggle() { flip(b.Value, b.OnChanged) }
 
 func flip(v *Value[bool], changed func(bool)) {
@@ -89,6 +93,13 @@ func (s *Switch) Layout(Constraints) Size {
 }
 
 func (s *Switch) Pointer(e PointerEvent) { s.handle(&s.Node, e, s.toggle) }
+
+func (s *Switch) CanFocus() bool { return true }
+func (s *Switch) Key(k Key) bool { return tapKey(k, s.toggle) }
+func (s *Switch) FocusShape() (paint.Rect, int) {
+	h := min(s.Theme().SwitchHeight+4*s.Theme().Outline, s.size.H)
+	return paint.XYWH(0, (s.size.H-h)/2, s.size.W, h), h / 2
+}
 
 func (s *Switch) toggle() { flip(s.Value, s.OnChanged) }
 

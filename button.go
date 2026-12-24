@@ -15,6 +15,12 @@ type FilledButton struct {
 func (b *FilledButton) Layout(c Constraints) Size { return buttonSize(&b.Node, b.Label) }
 func (b *FilledButton) Pointer(e PointerEvent)    { b.handle(&b.Node, e, b.OnPressed) }
 
+func (b *FilledButton) CanFocus() bool { return b.OnPressed != nil }
+func (b *FilledButton) Key(k Key) bool { return tapKey(k, b.OnPressed) }
+func (b *FilledButton) FocusShape() (paint.Rect, int) {
+	return b.whole(), b.Theme().ButtonRadius
+}
+
 func (b *FilledButton) Paint(c *paint.Canvas) {
 	col := &b.Theme().Colors
 	back, text := col.Primary, col.OnPrimary
@@ -36,6 +42,10 @@ type TextButton struct {
 
 func (b *TextButton) Layout(c Constraints) Size { return buttonSize(&b.Node, b.Label) }
 func (b *TextButton) Pointer(e PointerEvent)    { b.handle(&b.Node, e, b.OnPressed) }
+
+func (b *TextButton) CanFocus() bool                { return b.OnPressed != nil }
+func (b *TextButton) Key(k Key) bool                { return tapKey(k, b.OnPressed) }
+func (b *TextButton) FocusShape() (paint.Rect, int) { return b.whole(), b.Theme().ButtonRadius }
 
 func (b *TextButton) Paint(c *paint.Canvas) {
 	col := &b.Theme().Colors

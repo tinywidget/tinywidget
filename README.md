@@ -273,6 +273,22 @@ None of them limits the text, so check it in your app.
 `TextCapitalization: tw.CapitalizeWords` or `tw.CapitalizeSentences` turns on
 Shift where a word or a sentence starts; the user can turn it off again.
 
+**Keys and buttons:** everything also works without touching the screen. Tab
+and the arrows go from widget to widget, with a line around the one that has
+the focus. Enter does what a tap does, Escape goes back. A keyboard on a PC or
+in the browser works at once. On a board, say which button is which key:
+
+```go
+pin.Configure(machine.PinConfig{Mode: machine.PinInputPullup})
+app.AddButton(tw.KeyDown, func() bool { return !pin.Get() })
+```
+
+Three buttons are enough: `KeyShiftTab`, `KeyTab` and `KeyEnter`. Four arrows,
+Enter and Escape are more comfortable. For a text field the keyboard on the
+screen comes up, and the buttons pick its keys. For a rotary encoder, call
+`app.PressButton` when it turns. To let your own widget have the focus, give it
+the methods of `Focusable`; `app.Focus(board)` gives a game the arrow keys.
+
 **Pages:** `Push` shows another page and `Pop` goes back; the AppBar of a
 pushed page has a back button. `ShowDialog` and `ShowSnackBar` are there too.
 All are methods of the `App`, which a widget on the screen finds with `App()`:
@@ -362,7 +378,8 @@ has `Polyline` and `Gradient`.
 Others show as a box.
 
 **Your own widget** embeds `tw.Node` and has a `Layout` method. Add `Paint` to
-draw and `Pointer` to react to touch. [example_test.go](example_test.go) has a
+draw, `Pointer` to react to touch, and `CanFocus` and `Key` for a keyboard or
+buttons. [example_test.go](example_test.go) has a
 complete one.
 
 `go doc -all .` lists everything in the toolkit itself. `go doc ./paint/icons`

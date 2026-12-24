@@ -61,6 +61,9 @@ type App struct {
 	focus    *TextField // gets what is typed
 	// revealFocus asks to scroll to the field after the next layout.
 	revealFocus bool
+	input       input    // what the user touched last
+	order, some []Widget // to look for widgets in, kept to save memory
+	buttons     []hardButton
 
 	mu     sync.Mutex
 	posted []func()
@@ -93,8 +96,9 @@ func NewApp(d Display, p Pointer, root Widget) *App {
 
 // OnScreen is where w is on the screen, also if it is in a scroll view, which
 // may have scrolled it out of sight.
-func (a *App) OnScreen(w Widget) paint.Rect {
-	n := w.Base()
+func (a *App) OnScreen(w Widget) paint.Rect { return a.onScreen(w.Base()) }
+
+func (a *App) onScreen(n *Node) paint.Rect {
 	for _, v := range a.views {
 		if n.layer == &v.layer {
 			return n.abs.Add(paint.Point{X: v.node.abs.X0, Y: v.node.abs.Y0 - v.offset})
@@ -205,6 +209,7 @@ func (a *App) Step() (drawn bool, err error) {
 
 	a.runPosted()
 	a.readPointer(now)
+	a.readButtons(now)
 	if a.focus != nil {
 		a.focus.blink(now)
 	}
@@ -230,6 +235,7 @@ func (a *App) Step() (drawn bool, err error) {
 		}
 		p.captureStrips(nil)
 	}
+	a.restoreFocus()
 	for _, v := range a.views {
 		if v.onScreen() {
 			v.prepare()
@@ -297,6 +303,11 @@ func (a *App) paint(w Widget, clip paint.Rect) {
 			}
 		}
 		a.paint(w.ChildAt(i), r)
+	}
+	if a.input != inputTouch && !a.done && n.HasFocus() {
+		a.canvas.Clip = clip.Add(a.shift)
+		a.canvas.Origin = paint.Point{X: n.abs.X0 + a.shift.X, Y: n.abs.Y0 + a.shift.Y}
+		a.paintFocus(w)
 	}
 }
 

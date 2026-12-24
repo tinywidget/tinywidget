@@ -122,7 +122,8 @@ func (t *TextField) Unmount() {
 	t.follow(nil, &t.Node, nil)
 }
 
-// Focus brings up the keyboard for this field. The field has to be on a page
+// Focus lets the user type in this field, and brings up the keyboard on the
+// screen unless they use a real one. The field has to be on a page
 // already: after Push, not before.
 func (t *TextField) Focus() {
 	if t.app == nil {
@@ -227,6 +228,19 @@ func (t *TextField) Pointer(e PointerEvent) {
 	}
 	t.app.setFocus(t)
 	t.Controller.set(text, at)
+}
+
+func (t *TextField) CanFocus() bool { return true }
+
+// Key starts typing in the field. From then on, the app passes keys on.
+func (t *TextField) Key(k Key) bool { return tapKey(k, t.Focus) }
+
+// FocusShape is nothing while one types: the field then looks different anyway.
+func (t *TextField) FocusShape() (paint.Rect, int) {
+	if t.focused {
+		return paint.Rect{}, 0
+	}
+	return paint.XYWH(0, 0, t.size.W, t.Theme().FieldHeight), t.Theme().FieldRadius
 }
 
 func (t *TextField) insert(s string) {

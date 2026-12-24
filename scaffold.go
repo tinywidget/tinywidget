@@ -71,8 +71,11 @@ func (b *AppBar) ChildCount() int {
 }
 
 func (b *AppBar) ChildAt(i int) Widget {
-	if i == len(b.Actions) {
-		return &b.back
+	if b.hasBack() {
+		if i == 0 {
+			return &b.back
+		}
+		i--
 	}
 	return b.Actions[i]
 }

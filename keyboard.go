@@ -73,6 +73,10 @@ type keyboard struct {
 	x, y    int       // of the finger
 	repeat  time.Time // when a held Backspace works again
 	bubble  paint.Rect
+
+	// The key that buttons have picked is the one at this place, which stays
+	// when another page comes up.
+	pick paint.Point
 }
 
 // keySpot is a key's place: its row, its position there, and what it types.
@@ -99,6 +103,7 @@ func (k *keyboard) makeLayer() {
 	k.img = paint.Image{Pix: k.app.newLayer(w, h), W: w, H: h}
 	k.stale = true
 	k.arrange()
+	k.pick = paint.Point{X: w / 2, Y: k.sizes[1] + k.sizes[0]*3/2}
 }
 
 // keysHeight is how high the keyboard is: its rows and a margin.
@@ -149,7 +154,7 @@ func (k *keyboard) letters() keyPageID {
 
 // edited is called after the text or the cursor of the field changed.
 func (k *keyboard) edited() {
-	if k.app.focus.TextCapitalization != CapitalizeNone && k.page < pageSymbols && !k.locked {
+	if k.up && k.app.focus.TextCapitalization != CapitalizeNone && k.page < pageSymbols && !k.locked {
 		k.setPage(k.letters())
 	}
 }
@@ -273,6 +278,11 @@ func (k *keyboard) paintKey(c *paint.Canvas, s keySpot) {
 	}
 	r := paint.Rect{X0: s.at.X0 + gap, Y0: s.at.Y0 + gap + 1, X1: s.at.X1 - gap, Y1: s.at.Y1 - gap - 1}
 	c.RRect(r, 2*t.Grid, back)
+	if k.app.input == inputButtons {
+		if p := k.picked(); p.row == s.row && p.col == s.col {
+			focusRing(c, r, 2*t.Grid, t)
+		}
+	}
 
 	var icon *paint.Icon
 	label := ""
@@ -324,7 +334,7 @@ func (k *keyboard) tick(now time.Time, dt time.Duration) {
 	}
 	if k.pressed && k.key.r == keyDelete && now.After(k.repeat) {
 		k.repeat = now.Add(repeatEvery)
-		k.app.Press(KeyBackspace)
+		k.app.edit(KeyBackspace)
 	}
 	if k.stale {
 		k.paint(paint.Rect{X1: k.img.W, Y1: k.img.H})
@@ -444,7 +454,7 @@ func (k *keyboard) down(x, y int, now time.Time) {
 	k.press(k.find(x, y), true)
 	if k.key.r == keyDelete {
 		k.repeat = now.Add(repeatAfter)
-		k.app.Press(KeyBackspace)
+		k.app.edit(KeyBackspace)
 	}
 }
 
@@ -454,6 +464,11 @@ func (k *keyboard) lift(now time.Time) {
 	}
 	r := k.key.r
 	k.press(k.key, false)
+	k.act(r, now)
+}
+
+// act does what a key is for.
+func (k *keyboard) act(r rune, now time.Time) {
 	if r != keyShift {
 		k.shifted = time.Time{}
 	}
@@ -473,7 +488,7 @@ func (k *keyboard) lift(now time.Time) {
 			k.setPage(pageLetters)
 		}
 		k.shifted = now
-	case keyDelete:
+	case keyDelete: // it works when the finger lands
 	case keyPage:
 		if k.page >= pageSymbols {
 			k.setPage(k.letters())
@@ -485,7 +500,7 @@ func (k *keyboard) lift(now time.Time) {
 	case keyHide:
 		k.app.Unfocus()
 	case keyEnter:
-		k.app.Press(KeyEnter)
+		k.app.edit(KeyEnter)
 	default:
 		k.app.Type(string(r))
 		if k.page == pageCapitals && !k.locked {

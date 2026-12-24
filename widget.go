@@ -21,6 +21,7 @@ import "github.com/tinywidget/tinywidget/paint"
 //   - ChildCount and ChildAt, if it has children
 //   - Paint, from Painter, if it draws something itself
 //   - Pointer, from PointerHandler, if it reacts to touch
+//   - CanFocus and Key, from Focusable, if a keyboard or buttons can reach it
 //   - Opaque, from Opaquer, if it hides everything behind it
 //   - Mount, from Mounter, if it has to prepare, such as listen to a Value
 type Widget interface {
@@ -200,6 +201,7 @@ func unmount(w Widget) {
 	if u, ok := w.(Unmounter); ok {
 		u.Unmount()
 	}
+	w.Base().loseFocus()
 	w.Base().app = nil
 }
 

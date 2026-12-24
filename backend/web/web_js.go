@@ -138,6 +138,7 @@ func (s *screen) Read() (x, y int, down bool, err error) {
 var keys = map[string]tw.Key{
 	"Backspace": tw.KeyBackspace, "Enter": tw.KeyEnter, "Escape": tw.KeyEscape,
 	"ArrowLeft": tw.KeyLeft, "ArrowRight": tw.KeyRight,
+	"ArrowUp": tw.KeyUp, "ArrowDown": tw.KeyDown, "Tab": tw.KeyTab,
 }
 
 // listen takes the events of the mouse, the finger and the PC's keyboard.
@@ -178,10 +179,20 @@ func (s *screen) listen(app *tw.App) {
 		if !third && (e.Get("ctrlKey").Bool() || e.Get("metaKey").Bool() || e.Get("altKey").Bool() && !mac) {
 			return // the browser's own shortcuts
 		}
+		held := e.Get("repeat").Bool()
 		if k, ok := keys[key]; ok {
-			app.Post(func() { app.Press(k) })
+			if k == tw.KeyTab && e.Get("shiftKey").Bool() {
+				k = tw.KeyShiftTab
+			}
+			if !held || k != tw.KeyEnter && k != tw.KeyEscape {
+				app.Post(func() { app.Press(k) })
+			}
 		} else if r := []rune(key); len(r) == 1 {
-			app.Post(func() { app.Type(key) })
+			app.Post(func() {
+				if !held || app.Typing() { // a held space presses a button only once
+					app.Type(key)
+				}
+			})
 		} else {
 			return
 		}

@@ -61,6 +61,9 @@ func (l *ListView) viewport() *viewport { return &l.view }
 func (l *ListView) Mount()              { l.view.mount(&l.Node, l) }
 
 func (l *ListView) Unmount() {
+	if at := &l.layer.page.at; at.list == l {
+		*at = place{}
+	}
 	l.dropRows()
 	l.view.unmount()
 }
@@ -119,6 +122,7 @@ func (l *ListView) bind(i, slot int) {
 		relayout(w)
 	}
 	l.place(w, i)
+	l.bindFocus(i, slot)
 }
 
 func (l *ListView) paint(i int, clip paint.Rect) {

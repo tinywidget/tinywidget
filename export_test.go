@@ -58,3 +58,6 @@ func (a *App) Tickers() int { return len(a.tickers) }
 
 // Focused reports whether the keyboard types into the field.
 func (t *TextField) Focused() bool { return t.app != nil && t.app.focus == t }
+
+// Picked is the character of the key that buttons are at.
+func (a *App) Picked() rune { return a.keyboard.picked().r }

@@ -11,9 +11,10 @@ import (
 type page struct {
 	layer
 	root  Widget
-	level int  // how many are below it
-	shown bool // some of it can be seen
-	modal bool // a dialog: what is below shows through, darker
+	level int   // how many are below it
+	shown bool  // some of it can be seen
+	at    place // the widget for the keyboard and buttons
+	modal bool  // a dialog: what is below shows through, darker
 
 	below paint.Image // for a dialog: the picture of what is below it
 	stale bool        // that has to be painted afresh
@@ -123,6 +124,8 @@ func (a *App) addPage(root Widget, modal bool) *page {
 
 func (a *App) dropPage(p *page) {
 	unmount(p.root)
+	clear(a.order[:cap(a.order)]) // or its widgets would stay in memory
+	clear(a.some[:cap(a.some)])
 	a.freeLayer(p.below.Pix)
 	p.below = paint.Image{}
 }

@@ -36,6 +36,9 @@ func (a *App) readPointer(now time.Time) {
 	}
 	f := &a.finger
 	p := paint.Point{X: x, Y: y}
+	if down && !f.down {
+		a.setInput(inputTouch)
+	}
 	switch {
 	case f.typing:
 		if down {
@@ -55,6 +58,9 @@ func (a *App) readPointer(now time.Time) {
 		*f = finger{down: true, start: p, since: now}
 		if a.slide.page == nil { // pages that move can't be tapped
 			hit(a.pages[len(a.pages)-1].root, p, &f.found)
+			if t, ok := f.target.(Focusable); ok && t.CanFocus() {
+				a.setPlace(f.target) // keys go on from here
+			}
 		}
 		if f.view != nil && !f.view.canScroll() {
 			f.view = nil

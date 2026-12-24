@@ -82,19 +82,33 @@ var keys = []struct {
 	{ebiten.KeyNumpadEnter, tw.KeyEnter},
 	{ebiten.KeyArrowLeft, tw.KeyLeft},
 	{ebiten.KeyArrowRight, tw.KeyRight},
+	{ebiten.KeyArrowUp, tw.KeyUp},
+	{ebiten.KeyArrowDown, tw.KeyDown},
+	{ebiten.KeyTab, tw.KeyTab},
 	{ebiten.KeyEscape, tw.KeyEscape},
 }
 
 // readKeys passes on what is typed on the PC's keyboard.
 func (win *Window) readKeys() {
 	win.typed = ebiten.AppendInputChars(win.typed[:0])
-	if len(win.typed) > 0 {
+	// A held space bar types more spaces, but presses a button only once.
+	if len(win.typed) > 0 && (win.app.Typing() || inpututil.KeyPressDuration(ebiten.KeySpace) <= 1) {
 		win.app.Type(string(win.typed))
 	}
 	for _, k := range keys {
+		to := k.to
+		if to == tw.KeyTab {
+			if ebiten.IsKeyPressed(ebiten.KeyAlt) || ebiten.IsKeyPressed(ebiten.KeyControl) {
+				continue // for changing windows
+			}
+			if ebiten.IsKeyPressed(ebiten.KeyShift) {
+				to = tw.KeyShiftTab
+			}
+		}
 		// Once when pressed, and again and again while held.
-		if d := inpututil.KeyPressDuration(k.from); d == 1 || d > 25 && d%3 == 0 {
-			win.app.Press(k.to)
+		repeats := to != tw.KeyEnter && to != tw.KeyEscape
+		if d := inpututil.KeyPressDuration(k.from); d == 1 || repeats && d > 25 && d%3 == 0 {
+			win.app.Press(to)
 		}
 	}
 }

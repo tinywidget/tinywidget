@@ -102,6 +102,25 @@ func (s *Scroller) ScrollTo(pos float32) {
 	}
 }
 
+// Goal is where the list will be once ScrollTo has done its work.
+func (s *Scroller) Goal() float32 {
+	if s.seeking {
+		return s.clamp(s.goal)
+	}
+	return s.pos
+}
+
+// ScrollNear is ScrollTo, but jumps first if there are more than most pixels
+// to go.
+func (s *Scroller) ScrollNear(pos, most float32) {
+	if s.held {
+		return
+	}
+	s.ScrollTo(pos)
+	goal := s.Goal()
+	s.pos = min(max(s.pos, goal-most), goal+most)
+}
+
 // Step advances time by dt seconds.
 func (s *Scroller) Step(dt float32) {
 	s.now += dt
