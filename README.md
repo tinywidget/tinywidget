@@ -48,8 +48,8 @@ On the board:
     tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/gallery
 
 `wifi` is in `backend/jc4880/wifi` instead; flash it from there with `.` in
-place of `./cmd/gallery`. It needs the ESP-Hosted driver `tiny_esp_hosted`
-next to this repository, which isn't published yet.
+place of `./cmd/gallery`. Its Wi-Fi driver is
+[tiny_esp_hosted](https://github.com/tinywidget/tiny_esp_hosted).
 
 ## Your own app
 

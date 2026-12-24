@@ -12,8 +12,8 @@ import (
 	"runtime"
 	"time"
 
-	hosted "tiny_esp_hosted"
-	"tiny_esp_hosted/jc4880"
+	hosted "github.com/tinywidget/tiny_esp_hosted"
+	"github.com/tinywidget/tiny_esp_hosted/jc4880"
 	"tinygo_gui_playground/p4/dsi"
 	"tinygo_gui_playground/ppa"
 	"tinygo_gui_playground/scroll"

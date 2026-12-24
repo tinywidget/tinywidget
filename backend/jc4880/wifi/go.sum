@@ -1,2 +1,4 @@
 github.com/soypat/lneto v0.4.1-0.20261222195253-4a1a0a057bc1 h1:n3hdUYoUyTsaJ/PjY/t2bfqVX8pUxMgEa0WHXLLgL5M=
 github.com/soypat/lneto v0.4.1-0.20261222195253-4a1a0a057bc1/go.mod h1:Be5PjwoYukvHFiUXxpYi8+ppH2F/gw/vjGBvFdv+Ti8=
+github.com/tinywidget/tiny_esp_hosted v0.0.0-20261224000604-a78a6c60f9d0 h1:RoOq7nIYHaqI5hCL0A9iplzSw05IySOMqlzYezaYTdo=
+github.com/tinywidget/tiny_esp_hosted v0.0.0-20261224000604-a78a6c60f9d0/go.mod h1:TYpnTouobIacsUJE7jF9tLw5R4qkGkZKSn/xP0kOwAA=

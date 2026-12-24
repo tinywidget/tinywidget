@@ -2,7 +2,7 @@
 
 // Package radio is the Wi-Fi of the Guition JC4880P443C for examples/wifi:
 // an ESP32-C6 that runs Espressif's ESP-Hosted. The drivers and the TCP/IP
-// stack come from tiny_esp_hosted, which has to be next to this repository.
+// stack come from github.com/tinywidget/tiny_esp_hosted.
 package radio
 
 import (
@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	hosted "tiny_esp_hosted"
-	"tiny_esp_hosted/jc4880"
-	"tiny_esp_hosted/netlink"
+	hosted "github.com/tinywidget/tiny_esp_hosted"
+	"github.com/tinywidget/tiny_esp_hosted/jc4880"
+	"github.com/tinywidget/tiny_esp_hosted/netlink"
 
 	"github.com/tinywidget/tinywidget/examples/wifi"
 )
