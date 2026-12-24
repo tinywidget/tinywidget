@@ -37,6 +37,7 @@ and what comes next.
 | Guition JC4880P443C | ESP32-P4 | 480x800 | `backend/jc4880` | `jc4880p443` | scrolls at the display's 61 frames a second |
 | Waveshare ESP32-S3-Touch-LCD-3.5B | ESP32-S3 | 320x480 | `backend/waveshare/s3lcd35b` | `waveshare-s3lcd35b` | scrolls at about 60 frames a second |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3 | ESP32-P4 | 480x800 | `backend/waveshare/p4lcd43` | `waveshare-p4lcd43` | scrolls at the display's 60 frames a second |
+| Seeed XIAO RP2350 with a 2.25" ST7789P3 | RP2350 | 284x76, no touch | `backend/xiao/tft76x284` | TinyGo's `xiao-rp2350` | sends a whole picture in 9.3 ms |
 
 ## Try the examples
 

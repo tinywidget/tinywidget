@@ -392,6 +392,16 @@ Scrolling the page up and down over that picture is late for about 2 frames in
 RefreshIndicator, and PageView, which would have to paint a whole screen for
 each frame.
 
+A Seeed XIAO RP2350 with a 76x284 display, 2026-12-24. There is no touch, so
+its app, `backend/xiao/strip`, scrolls by itself, and shows what a TCS34725
+light sensor measures. The display's clock is on a pin that the chip's SPI
+can't use, so a programmable I/O block sends the pixels, fed by DMA. At 37.5
+MHz a whole picture takes 9.3 ms, and the pixels read back from the display were
+all right, also at 75 MHz. The slowest frame took another 15.5 ms to draw. The
+display keeps its own copy, so one framebuffer of 43 KB is enough. The pins may
+not be let go when they change hands: a pull-up on the clock then makes one bit
+too many.
+
 Two Waveshare boards, 2026-12-23. What the P4 boards share is in
 `backend/internal/p4`. The ESP32-P4-WIFI6-Touch-LCD-4.3 needs only other
 settings, and on chip revision 3 another clock for the display link. It ran on
