@@ -215,8 +215,12 @@ func setupDMA(fbAddr uintptr, words uint32) error {
 func armDMA() {
 	lli := (*[16]volatile.Register32)(unsafe.Pointer(lliAddr + sramUncached))
 	lli[9].Set(dmaCtlHi(true))
+	startDMA(lliAddr)
+}
+
+func startDMA(item uintptr) {
 	riscv.Asm("fence")
-	dmac.CH1_LLP0.Set(uint32(lliAddr) | llpMasterMem)
+	dmac.CH1_LLP0.Set(uint32(item) | llpMasterMem)
 	dmac.CH1_LLP1.Set(0)
 	dmac.CHEN0.Set(1<<8 | 1<<0) // write-enable bit plus enable, channel 0
 }
@@ -238,7 +242,12 @@ func (v *Video) Start() {
 		}
 		if st&(1<<1) != 0 { // DMA_TFR_DONE: the frame has gone out
 			framesDone++
-			armDMA()
+			if chainWanted {
+				chainWanted = false
+				startDMA(chainAddr(0))
+			} else {
+				armDMA()
+			}
 		}
 	}).Enable()
 

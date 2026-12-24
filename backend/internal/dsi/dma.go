@@ -31,6 +31,8 @@ const (
 
 	flowM2PDMA = 1 // memory to peripheral, DMA decides when it is done
 
+	lliLast = 1 << 30 // the channel stops after this item
+
 	llpMasterMem = 1 // the LLP's low bit: fetch the item over the memory port
 )
 
@@ -50,7 +52,7 @@ func dmaCtlLo() uint32 {
 func dmaCtlHi(valid bool) uint32 {
 	v := uint32(1<<6|(burstLen-1)<<7) | // ARLEN_EN, ARLEN
 		uint32(1<<15|(burstLen-1)<<16) | // AWLEN_EN, AWLEN
-		1<<30 // LLI_LAST: this is the only item
+		lliLast // it is the only one, except in Hold
 	if valid {
 		v |= 1 << 31
 	}

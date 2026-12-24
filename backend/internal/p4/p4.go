@@ -136,6 +136,11 @@ func (b *Board) Show(changed []paint.Rect) error {
 	return nil
 }
 
+// Hold calls f, which may turn interrupts off for up to half a second, such as
+// to erase flash. Without Hold, that spoils the picture for a moment. Call it
+// on the app's goroutine, and don't draw in f.
+func (b *Board) Hold(f func()) { b.video.Hold(f) }
+
 // Read returns where the finger is.
 func (b *Board) Read() (x, y int, down bool, err error) {
 	r, err := b.touch.Read()
