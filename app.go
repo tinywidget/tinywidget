@@ -10,7 +10,8 @@ import (
 // Display is a screen with a hidden framebuffer to draw in.
 type Display interface {
 	Size() (w, h int)
-	// Back returns the hidden framebuffer, RGB565, row after row.
+	// Back returns the hidden framebuffer, RGB565, row after row. A display
+	// with memory of its own can have just one, and always return that.
 	Back() []uint16
 	// Show puts the hidden framebuffer on the screen and makes the other one
 	// the hidden one. Only the pixels in changed were written since it was
@@ -247,7 +248,8 @@ func (a *App) Step() (drawn bool, err error) {
 	// The hidden framebuffer missed the last frame's changes, so it needs
 	// those as well as the new ones.
 	a.stale.addAll(&a.screen.damage)
-	a.canvas = paint.NewCanvas(a.display.Back(), a.screen.bounds.X1, a.screen.bounds.Y1)
+	pix := a.display.Back()
+	a.canvas = paint.NewCanvas(pix, a.screen.bounds.X1, a.screen.bounds.Y1)
 	a.shift = paint.Point{}
 	for _, r := range a.stale.rects() {
 		a.paintPages(a.keyboard.above(r))
@@ -260,6 +262,9 @@ func (a *App) Step() (drawn bool, err error) {
 		a.err = a.display.Show(a.stale.rects())
 	}
 	a.stale, a.screen.damage = a.screen.damage, region{}
+	if &a.display.Back()[0] == &pix[0] { // the only one, so it is up to date
+		a.stale = region{}
+	}
 	return true, a.err
 }
 

@@ -29,10 +29,14 @@ page := &tw.Center{Child: &tw.Column{
 Unlike in Flutter, an app builds its screen once. `count.Set` redraws just the
 text that shows the count.
 
-It is at an early stage, and runs on one board so far: the Guition
-JC4880P443C (ESP32-P4, 480x800), where scrolling and sliding pages keep up
-with the display's 61 frames a second. [PLAN.md](PLAN.md) has the
-measurements, the design and what comes next.
+It is at an early stage. [PLAN.md](PLAN.md) has the measurements, the design
+and what comes next.
+
+| Board | Chip | Screen | Package | Target | |
+| --- | --- | --- | --- | --- | --- |
+| Guition JC4880P443C | ESP32-P4 | 480x800 | `backend/jc4880` | `jc4880p443` | scrolls at the display's 61 frames a second |
+| Waveshare ESP32-S3-Touch-LCD-3.5B | ESP32-S3 | 320x480 | `backend/waveshare/s3lcd35b` | `waveshare-s3lcd35b` | scrolls at about 60 frames a second |
+| Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3 | ESP32-P4 | 480x800 | `backend/waveshare/p4lcd43` | `waveshare-p4lcd43` | **not tried on the board yet** |
 
 ## Try the examples
 
@@ -53,7 +57,7 @@ also needs [Ebitengine's packages](https://ebitengine.org/en/documents/install.h
 | `gallery` | every widget, pages, dialogs, the dark theme |
 | `wifi` | networks around, joining one; on the PC a pretend radio, password "password" |
 
-On the board:
+On the Guition board:
 
     cd backend/jc4880
     tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 ./cmd/gallery
@@ -61,6 +65,14 @@ On the board:
 `wifi` is in `backend/jc4880/wifi` instead; flash it from there with `.` in
 place of `./cmd/gallery`. Its Wi-Fi driver is
 [tiny_esp_hosted](https://github.com/tinywidget/tiny_esp_hosted).
+
+On the Waveshare boards, `gallery` and `form`:
+
+    cd backend/waveshare
+    tinygo flash -target=targets/waveshare-s3lcd35b.json -port /dev/ttyACM0 ./s3lcd35b/cmd/gallery
+
+The theme's sizes suit 220 pixels per inch. The 3.5B has 165, so everything
+looks larger there and less fits on the screen.
 
 ## Your own app
 
@@ -153,6 +165,11 @@ own settings for this chip don't work on this board:
     cp -r "$(go list -m -f '{{.Dir}}' github.com/tinywidget/tinywidget/backend/jc4880)/targets" .
     chmod -R u+w targets
     tinygo flash -target=targets/jc4880p443.json -serial=usb -port /dev/ttyACM0 .
+
+For a Waveshare board, import its package from the table above instead, and
+copy the targets from the toolkit's own module:
+
+    cp -r "$(go list -m -f '{{.Dir}}' github.com/tinywidget/tinywidget)/backend/waveshare/targets" .
 
 ## How it works
 

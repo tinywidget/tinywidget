@@ -246,3 +246,55 @@ func TestFramesDontAllocate(t *testing.T) {
 		t.Errorf("%v allocations a frame", got)
 	}
 }
+
+// oneBuffer is a display with a single framebuffer.
+type oneBuffer struct {
+	*widgettest.Screen
+	pix   []uint16
+	drawn int // pixels in what Show was told
+}
+
+func (o *oneBuffer) Back() []uint16 { return o.pix }
+
+func (o *oneBuffer) Show(changed []paint.Rect) error {
+	o.drawn = 0
+	for _, r := range changed {
+		o.drawn += r.Area()
+	}
+	return nil
+}
+
+func TestOneFramebuffer(t *testing.T) {
+	const w, h = 200, 100
+	value := tw.NewValue("a")
+	build := func() tw.Widget {
+		return &tw.Scaffold{Body: &tw.Column{Children: []tw.Widget{&tw.Text{Value: value}, &tw.Text{Data: "still"}}}}
+	}
+	two := widgettest.NewScreen(w, h)
+	one := &oneBuffer{Screen: two, pix: make([]uint16, w*h)}
+	appOne, appTwo := tw.NewApp(one, one, build()), tw.NewApp(two, two, build())
+	for i, s := range []string{"a", "wide", "b", "", "c"} {
+		value.Set(s)
+		for _, a := range []*tw.App{appOne, appTwo} {
+			if _, err := a.Step(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for j, p := range two.Pixels() {
+			if one.pix[j] != p {
+				t.Fatalf("%q: pixel %d,%d differs from that with two framebuffers", s, j%w, j/w)
+			}
+		}
+		// Nothing is painted again only because it changed the time before.
+		if two := area(two.Changed); i == 1 && one.drawn >= two {
+			t.Errorf("painted %d pixels, not fewer than %d", one.drawn, two)
+		}
+	}
+}
+
+func area(rs []paint.Rect) (n int) {
+	for _, r := range rs {
+		n += r.Area()
+	}
+	return n
+}

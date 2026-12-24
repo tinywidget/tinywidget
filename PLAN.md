@@ -385,6 +385,36 @@ Scrolling the page up and down over that picture is late for about 2 frames in
 RefreshIndicator, and PageView, which would have to paint a whole screen for
 each frame.
 
+Two Waveshare boards, 2026-12-23. What the P4 boards share is in
+`backend/internal/p4`. The ESP32-P4-WIFI6-Touch-LCD-4.3 needs only other
+settings, and on chip revision 3 another clock for the display link; it has not
+run on the board. The ESP32-S3-Touch-LCD-3.5B has a driver of its own, because
+its display has memory and a QSPI link that takes 15.4 ms for a whole picture:
+
+| On the ESP32-S3, scrolling 320x400 pixels | |
+| --- | --- |
+| Copying them, with TinyGo's `copy` | 19 ms |
+| with a loop over words | 11 ms |
+| with DMA, nothing else going on | 6.3 ms |
+| with DMA while a picture is being sent | up to 9.7 ms |
+| Work per frame | 12.5 ms, now and then 20, at the most 32 |
+| Frames per second | 61; 25 when sending didn't overlap with drawing |
+
+- An interrupt sends the picture in pieces, through internal memory, while the
+  app draws the next one.
+- Over QSPI the display always starts in the first row, so a change at the
+  bottom sends everything above it as well.
+- Its signal for the start of a frame isn't connected, so tearing is possible.
+- Checked by running the same taps and swipes on the board and on the PC, with
+  a clock that the program sets: all of about 1,000 pictures were the same.
+  That compares memory, not the screen: the display showed nothing at first,
+  and only looking at it found that.
+- The clock has to rest low between transfers (SPI mode 0). With mode 3, which
+  Waveshare's code sets, the display was on but took no pictures.
+- The touch part has a report about every 16 ms. Read sooner, it returns filler,
+  which doesn't mean that the finger lifted; taking it so made taps of a swipe.
+- Tried by hand: colours, scrolling and taps are right.
+
 ## Risks
 
 | Risk | Plan |

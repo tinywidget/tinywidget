@@ -1,5 +1,5 @@
 // Package dsi drives the ESP32-P4's MIPI-DSI host, the serial display link
-// used by the Guition JC4880P443C's 480x800 ST7701 panel.
+// of boards with a 480x800 ST7701 panel.
 //
 // It is a port of ESP-IDF v5.5.1 (esp_lcd/dsi and hal/mipi_dsi_*). The files
 // without a build tag hold the arithmetic: PLL, clock dividers, video timing
@@ -37,11 +37,37 @@ var JC4880P443 = Config{
 	},
 }
 
-// Clock sources IDF picks by default, and so do we.
-const (
-	phyRefMHz = 20  // PLL_F20M feeds the D-PHY's PLL
-	dpiSrcMHz = 240 // PLL_F240M is divided down to the pixel clock
-)
+// WaveshareP4LCD43 is the Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3: ST7701, 2
+// lanes at 500 Mbps, 30 MHz pixel clock. Values from the vendor's
+// esp32_p4_wifi6_touch_lcd_4_3.c.
+var WaveshareP4LCD43 = Config{
+	Lanes:    2,
+	LaneMbps: 500,
+	PixelMHz: 30,
+	Timing: Timing{
+		HSync: 12, HBackPorch: 42, HActive: 480, HFrontPorch: 42,
+		VSync: 8, VBackPorch: 2, VActive: 800, VFrontPorch: 60,
+	},
+}
+
+// PLL_F240M is divided down to the pixel clock, as IDF does by default.
+const dpiSrcMHz = 240
+
+// chipRevision gets the chip's revision, such as 103 for v1.3, from the eFuse
+// word RD_MAC_SYS_2.
+func chipRevision(sys2 uint32) uint32 {
+	return ((sys2>>23&1)<<2|sys2>>4&3)*100 + sys2&0xF
+}
+
+// phyRefMHz is the clock that feeds the D-PHY's PLL. Up to revision 2 that is
+// PLL_F20M. From revision 3 on it has a clock selection of its own, where IDF
+// picks the 40 MHz crystal.
+func phyRefMHz(revision uint32) uint32 {
+	if revision >= 300 {
+		return 40
+	}
+	return 20
+}
 
 // Timeout and escape clocks are carved out of the lane byte clock.
 const (

@@ -1,4 +1,4 @@
-//go:build esp32p4 && demo
+//go:build (esp32p4 || esp32s3) && demo
 
 // Package bench runs an app on the board: as it is, or, with -tags=demo, with
 // a simulated finger and timing on USB serial.
@@ -9,10 +9,7 @@ import (
 	"time"
 
 	tw "github.com/tinywidget/tinywidget"
-	"github.com/tinywidget/tinywidget/backend/jc4880"
 	"github.com/tinywidget/tinywidget/paint"
-
-	"github.com/tinywidget/tinywidget/backend/jc4880/internal/dsi"
 )
 
 // demo is the name of the app that runs, which decides what the finger does.
@@ -23,7 +20,7 @@ type longFrame struct{ step, us int }
 // timed is the board's display and a finger that flicks: twice up, twice
 // down, and then a tap on the right side, each in 100 steps.
 type timed struct {
-	*jc4880.Board
+	Board
 	began      time.Time     // the start of the App.Step
 	work       time.Duration // the longest from there to a finished picture
 	total      time.Duration
@@ -63,12 +60,23 @@ func (t *timed) Copy(dst paint.Image, x, y int, src paint.Image, from paint.Rect
 	return err
 }
 
+// Read moves the finger as on a screen of 480x800.
 func (t *timed) Read() (x, y int, down bool, err error) {
+	x, y, down, err = t.finger()
+	w, h := t.Size()
+	return x * w / 480, y * h / 800, down, err
+}
+
+func (t *timed) finger() (x, y int, down bool, err error) {
 	if _, _, _, err := t.Board.Read(); err != nil { // so that its time counts
 		t.touchError++
 	}
 	t.step++
-	switch demo {
+	kind := demo
+	if w, h := t.Size(); w != 480 || h != 800 {
+		kind = "" // what the others tap is somewhere else
+	}
+	switch kind {
 	case "form":
 		return t.typeText()
 	case "wifi":
@@ -141,11 +149,11 @@ func (t *timed) turnPages() (x, y int, down bool, err error) {
 }
 
 // Main shows root and doesn't return.
-func Main(name string, root tw.Widget) {
+func Main(name string, root tw.Widget, open func() (Board, error)) {
 	demo = name
 	time.Sleep(2 * time.Second) // let the USB serial port come back
 	println(name + ": start")
-	board, err := jc4880.Open()
+	board, err := open()
 	if err == nil {
 		err = run(board, root)
 	}
@@ -155,7 +163,7 @@ func Main(name string, root tw.Widget) {
 	}
 }
 
-func run(board *jc4880.Board, root tw.Widget) error {
+func run(board Board, root tw.Widget) error {
 	t := &timed{Board: board}
 	when := make([]longFrame, 0, 12)
 	app := tw.NewApp(t, t, root)
@@ -168,7 +176,7 @@ func run(board *jc4880.Board, root tw.Widget) error {
 	for {
 		*t = timed{Board: board, step: t.step, last: time.Now(), idle: true, when: when[:0]}
 		stats := app.Stats
-		shown, under := dsi.Stats()
+		shown, under := board.Stats()
 		runtime.ReadMemStats(&before)
 		start := time.Now()
 		for time.Since(start) < 3*time.Second {
@@ -183,7 +191,7 @@ func run(board *jc4880.Board, root tw.Widget) error {
 			}
 		}
 		runtime.ReadMemStats(&after)
-		shown2, under2 := dsi.Stats()
+		shown2, under2 := board.Stats()
 		frames := max(app.Stats.Frames-stats.Frames, 1)
 		println("frames", frames, "of", shown2-shown, "late", t.late, "long", t.long,
 			"work us: mean", int(t.total.Microseconds())/frames, "worst", t.work.Microseconds(),

@@ -7,7 +7,7 @@ import "testing"
 // chip revision v1.3). If these pass, the Go driver programs the same numbers.
 
 func TestPLLMatchesIDF(t *testing.T) {
-	pll, err := ComputePLL(phyRefMHz, JC4880P443.LaneMbps)
+	pll, err := ComputePLL(phyRefMHz(103), JC4880P443.LaneMbps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,11 +27,11 @@ func TestPLLMatchesIDF(t *testing.T) {
 }
 
 func TestPLLRange(t *testing.T) {
-	if _, err := ComputePLL(phyRefMHz, 79); err != ErrLaneRate {
+	if _, err := ComputePLL(phyRefMHz(103), 79); err != ErrLaneRate {
 		t.Errorf("79 Mbps: err = %v", err)
 	}
 	for _, mbps := range []uint32{80, 333, 1000, 1500} {
-		pll, err := ComputePLL(phyRefMHz, mbps)
+		pll, err := ComputePLL(phyRefMHz(103), mbps)
 		if err != nil {
 			t.Fatalf("%d Mbps: %v", mbps, err)
 		}
@@ -99,5 +99,32 @@ func TestEncodeDCSWrite(t *testing.T) {
 	hdr, n = encodeDCSWrite(1, 0xC0, []byte{0x63, 0x00}, w[:])
 	if hdr != 0x000379 || n != 1 || w[0] != 0x000063C0 {
 		t.Errorf("0xC0: hdr %#x n %d word %#x", hdr, n, w[0])
+	}
+}
+
+// Revision 3 has a 40 MHz reference, where 500 Mbps needs another divider.
+func TestRevision3(t *testing.T) {
+	// v1.3 and v3.1, as the bits lie in the eFuse word.
+	for word, want := range map[uint32]uint32{1<<4 | 3: 103, 3<<4 | 1: 301, 1<<23 | 1<<4: 500} {
+		if got := chipRevision(word); got != want {
+			t.Errorf("chipRevision(%#x) = %d, want %d", word, got, want)
+		}
+	}
+	if phyRefMHz(103) != 20 || phyRefMHz(299) != 20 || phyRefMHz(300) != 40 {
+		t.Error("wrong reference clock")
+	}
+	pll, err := ComputePLL(phyRefMHz(301), 500)
+	if err != nil || pll.M != 50 || pll.N != 4 || pll.LaneMbps != 500 {
+		t.Errorf("PLL %+v, %v, want 40 MHz * 50 / 4", pll, err)
+	}
+}
+
+func TestWaveshareTiming(t *testing.T) {
+	c := WaveshareP4LCD43
+	_, mhz, err := DPIDivider(dpiSrcMHz, c.PixelMHz)
+	tm := c.Timing
+	total := (tm.HSync + tm.HBackPorch + tm.HActive + tm.HFrontPorch) * (tm.VSync + tm.VBackPorch + tm.VActive + tm.VFrontPorch)
+	if hz := mhz * 1_000_000 / total; err != nil || hz != 59 {
+		t.Errorf("%d frames a second, %v, want 59.9", hz, err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/tinywidget/tinywidget/backend/jc4880"
 	"github.com/tinywidget/tinywidget/paint"
 
-	"github.com/tinywidget/tinywidget/backend/jc4880/internal/dsi"
+	"github.com/tinywidget/tinywidget/backend/internal/dsi"
 )
 
 // timed is the board's display, noting how long each part of a frame takes.

@@ -21,7 +21,7 @@ var (
 // Bus is the DSI link in command mode: it can send DCS commands to the panel
 // and read replies. Video (the pixel stream) is the next step of the port.
 //
-// Power the D-PHY before Open. On the Guition board that is LDO channel 3 at
+// Power the D-PHY before Open. On the known boards that is LDO channel 3 at
 // 2.5 V: machine.LDOConfigure(machine.LDO3, 2500).
 type Bus struct {
 	cfg   Config
@@ -39,7 +39,8 @@ func Open(cfg Config) (*Bus, error) {
 	if cfg.Lanes < 1 || cfg.Lanes > 2 {
 		return nil, ErrLanes
 	}
-	pll, err := ComputePLL(phyRefMHz, cfg.LaneMbps)
+	revision := chipRevision(esp.EFUSE.RD_MAC_SYS_2.Get())
+	pll, err := ComputePLL(phyRefMHz(revision), cfg.LaneMbps)
 	if err != nil {
 		return nil, err
 	}
@@ -50,11 +51,17 @@ func Open(cfg Config) (*Bus, error) {
 	clk.SetHP_RST_EN0_REG_RST_EN_DSI_BRG(1)
 	clk.SetHP_RST_EN0_REG_RST_EN_DSI_BRG(0)
 
-	// D-PHY clocks: the 20 MHz PLL output as the PHY's reference (select 0),
-	// plus its configuration clock.
+	// D-PHY clocks: the 20 MHz PLL output (select 0) as its configuration
+	// clock, and below revision 3 also as the reference of its PLL.
 	clk.SetREF_CLK_CTRL2_REG_REF_20M_CLK_EN(1)
 	clk.SetPERI_CLK_CTRL02_REG_MIPI_DSI_DPHY_CLK_SRC_SEL(0)
 	clk.SetPERI_CLK_CTRL03_REG_MIPI_DSI_DPHY_CFG_CLK_EN(1)
+	if revision >= 300 {
+		// Fields that TinyGo has no names for: DPHY_PLL_REFCLK_SRC_SEL (bits
+		// 16 to 18), 0 for the crystal, and DPHY_PLL_REFCLK_DIV_NUM (bits 19
+		// to 26), 0 to divide by 1.
+		clk.PERI_CLK_CTRL03.ClearBits(0x7FF << 16)
+	}
 	clk.SetPERI_CLK_CTRL03_REG_MIPI_DSI_DPHY_PLL_REFCLK_EN(1)
 
 	// mipi_dsi_hal_init: lanes, power up host and PHY, pulse the PHY reset,
