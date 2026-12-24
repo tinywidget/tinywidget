@@ -132,6 +132,7 @@ func (a *App) updateShown() {
 	for _, p := range a.shown {
 		p.shown = false
 	}
+	clear(a.shown) // don't keep the ones that are gone
 	a.shown = a.shown[:0]
 	from := len(a.pages) - 1
 	if a.slide.page != nil && !a.slide.out {

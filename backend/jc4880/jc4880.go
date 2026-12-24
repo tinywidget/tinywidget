@@ -20,7 +20,8 @@ import (
 type Board = p4.Board
 
 // Open starts the PSRAM, the display and touch. It takes over the whole PSRAM
-// for the framebuffers and layers.
+// for the framebuffers and layers. For now it also sets the processor to
+// 180 MHz, because at 360 this board can corrupt its memory.
 func Open() (*Board, error) {
 	return p4.Open(p4.Config{
 		DSI:       dsi.JC4880P443,
@@ -29,5 +30,6 @@ func Open() (*Board, error) {
 		Backlight: machine.GPIO23,
 		TouchSDA:  machine.GPIO7,
 		TouchSCL:  machine.GPIO8,
+		SlowCPU:   true,
 	})
 }

@@ -27,6 +27,7 @@ type Config struct {
 	BacklightLow bool // the pin is low for full light
 	TouchSDA     machine.Pin
 	TouchSCL     machine.Pin
+	SlowCPU      bool // run at 180 MHz; see slowCPU
 }
 
 // Board is the display and the pointer of an app.
@@ -46,6 +47,9 @@ type Board struct {
 // Open starts the PSRAM, the display and touch. It takes over the whole PSRAM
 // for the framebuffers and layers.
 func Open(cfg Config) (*Board, error) {
+	if cfg.SlowCPU { // before the display is on
+		slowCPU()
+	}
 	w, h := int(cfg.DSI.Timing.HActive), int(cfg.DSI.Timing.VActive)
 	if err := startPSRAM(2 * 2 * w * h); err != nil {
 		return nil, err

@@ -2,8 +2,10 @@ package tinywidget_test
 
 import (
 	"math/rand"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/paint"
@@ -281,5 +283,32 @@ func TestPagesPartialPaintMatchesFull(t *testing.T) {
 	}
 	if slides < 2000 || dialogs < 2000 {
 		t.Errorf("weak test: %d rounds with a slide, %d with a dialog", slides, dialogs)
+	}
+}
+
+// TestPagesAreFreed checks that nothing holds on to a page that is gone. A
+// board has no memory for that.
+func TestPagesAreFreed(t *testing.T) {
+	r := start(t, 320, 480, &tw.Scaffold{Body: &tw.SizedBox{}})
+	page := func() weak.Pointer[tw.Scaffold] {
+		p := &tw.Scaffold{AppBar: &tw.AppBar{Title: "Two"}, Body: &tw.Column{Children: []tw.Widget{
+			&tw.CircularProgressIndicator{},
+			&tw.Expanded{Child: &tw.SingleChildScrollView{Child: &tw.Column{MainAxisSize: tw.MainAxisMin, Children: []tw.Widget{
+				&tw.TextField{}, &tw.SizedBox{Height: 900},
+			}}}},
+		}}}
+		r.app.Push(p)
+		r.settle()
+		r.finger(160, 160, true) // on the field, which brings up the keyboard
+		r.finger(160, 160, false)
+		r.settle()
+		r.app.Pop()
+		r.settle()
+		return weak.Make(p)
+	}()
+	runtime.GC()
+	runtime.GC()
+	if page.Value() != nil {
+		t.Error("something still has the page")
 	}
 }

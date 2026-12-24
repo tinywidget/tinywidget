@@ -425,8 +425,45 @@ its display has memory and a QSPI link that takes 15.4 ms for a whole picture:
 | Display and Wi-Fi traffic: only scanning is tested so far, not heavy data | measure it with real traffic before an app depends on it |
 | Garbage collection pauses cause visible stutter: 2.6 ms with Wi-Fi running | small heap, no per-frame allocation, pixels outside the heap |
 | TinyGo 0.45.0 heap and PSRAM bugs | keep the custom target and the retry until fixed upstream |
+| The Guition board can corrupt its memory at 360 MHz | for now `jc4880.Open` sets 180 MHz; see Core clock below |
 | Driver copies drift apart | one shared driver module used by the game, toolkit and Wi-Fi port |
 | Two sessions flash one board | keep using the `/tmp/ttyACM0.lock` lock |
+
+### Core clock (temporary fix)
+
+On 2026-12-23 the JC4880P443C began to corrupt its internal memory at
+TinyGo 0.45.0's 360 MHz while the display was on and a program wrote much to
+the PSRAM. It never did at 180 MHz, so `jc4880.Open` sets that. The weather app
+found this; the driver was not the cause.
+
+A second JC4880P443C (also revision v1, eFuse block version 3) has no damage at
+360 MHz, in about 190 rounds each with and without the adjustment below. There
+the gallery costs this much more at 180 MHz, because the DMA does most of it:
+
+| | 360 MHz | 180 MHz |
+| --- | --- | --- |
+| Scrolling, mean work per frame | 10.3 ms | 10.6 ms |
+| Scrolling, worst | 13.9 ms | 15.8 ms |
+| A page opens, first frame | 40 ms | 48 ms |
+| A dialog opens, first frame | 51 ms | 58 ms |
+
+Late frames were as few at both. Scrolling is now close to the limit of
+16.7 ms, though.
+
+Don't lower the voltage to learn more: at step 20 (27 is normal) the second
+board hung, and only power off and the BOOT button brought it back.
+
+The real fix may be the core voltage; that isn't proven. TinyGo sets it once.
+ESP-IDF 5.5.1 lets the hardware adjust it all the time (`ESP_ENABLE_PVT`, "must
+enable for MP"). `backend/jc4880/cmd/coreclock` has a port of that, and compares 360 MHz
+with and without it, and 180 MHz. If the adjustment stops the damage:
+
+1. let `Open` start it and go back to 360 MHz;
+2. run the gallery and the weather app for hours, warm and cold, because the
+   board also worked for hours before this began;
+3. offer it to TinyGo, and remove it here once a release has it.
+
+The Waveshare P4 board may need the same; nobody has run it yet.
 
 ## Decisions
 

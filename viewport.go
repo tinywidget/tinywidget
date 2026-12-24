@@ -2,6 +2,7 @@ package tinywidget
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/tinywidget/tinywidget/paint"
 	"github.com/tinywidget/tinywidget/scroll"
@@ -57,7 +58,7 @@ func (v *viewport) mount(n *Node, src contents) {
 func (v *viewport) unmount() {
 	for i, o := range v.app.views {
 		if o == v {
-			v.app.views = append(v.app.views[:i], v.app.views[i+1:]...)
+			v.app.views = slices.Delete(v.app.views, i, i+1) // this also clears the last one
 			break
 		}
 	}
