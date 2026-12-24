@@ -225,9 +225,40 @@ or Column takes all the room along its direction unless `MainAxisSize` is
 | a text, checkbox, switch, progress bar or field error | `Set` the `Value` it was given |
 | whether something is there | put it in a `Visibility` and set its value |
 | the rows of a `ListView` | change your data and `ItemCount`, then call `Refresh` |
+| anything else that depends on a `Value`, such as a width | put it in a `ValueListenableBuilder` |
 | any other field of a widget, such as a button's `Label` | set it, then call `MarkLayout` on the widget |
 
 A widget can only be in one place at a time.
+
+A `ValueListenableBuilder` makes its child again after each change. Give it what
+stays the same as `Child`:
+
+```go
+&tw.ValueListenableBuilder[int]{
+	Value: width,
+	Builder: func(t *tw.Theme, w int, child tw.Widget) tw.Widget {
+		return &tw.SizedBox{Width: w, Child: child}
+	},
+	Child: &tw.FilledButton{Label: "Wider", OnPressed: func() { width.Set(width.Get() + 10) }},
+}
+```
+
+An `AnimatedValueListenableBuilder` looks the same and goes to the new value in
+small steps, with a `Duration` and a `Curve`. One kind does for sizes, spacing and
+colours: only what moves or looks different is painted again. Every step makes
+new widgets, though. To save that memory, make the widget once, and let `Builder`
+change its fields and return it:
+
+```go
+box := &tw.Container{Height: 40}
+bar := &tw.AnimatedValueListenableBuilder[paint.Color]{
+	Value: color,
+	Builder: func(t *tw.Theme, c paint.Color, child tw.Widget) tw.Widget {
+		box.Color = c
+		return box
+	},
+}
+```
 
 **Room:** a ListView or SingleChildScrollView in a Column has to be in an
 `Expanded`, or it has no limit to its size, and the app stops with a message.
@@ -313,7 +344,7 @@ lists the icons, and `go doc -all ./paint` has colours and drawing.
 
 | Group | Widgets |
 | --- | --- |
-| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Visibility, Builder |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Visibility, Builder, ValueListenableBuilder, AnimatedValueListenableBuilder |
 | Scrolling | ListView, SingleChildScrollView |
 | Display | Text, Image, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator |
 | Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField |
@@ -322,6 +353,8 @@ lists the icons, and `go doc -all ./paint` has colours and drawing.
 Differences from Flutter, besides `Value`:
 
 - The rows of a ListView all have the same height.
+- AnimatedValueListenableBuilder does the work of TweenAnimationBuilder and of
+  AnimatedContainer and its relatives.
 - There is no Positioned: in a Stack, use Align or Padding.
 - LinearProgressIndicator counts in percent.
 - An Image doesn't scale its picture.

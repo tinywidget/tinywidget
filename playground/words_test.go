@@ -30,6 +30,9 @@ func TestWords(t *testing.T) {
 	has("func(t *"+tw+".Theme) "+tw+".Widget", "func(t *"+tw+".Theme) "+tw+".Widget {\n\treturn ${}\n}")
 	has("func(string)", "func(s string) { ${} }")
 
+	has(tw+".Widget", "&"+tw+".ValueListenableBuilder[${T}]{${}}")
+	has(tw+".Curve", tw+".EaseIn")
+
 	members := w.Packages[toolkit].Members
 	i := slices.IndexFunc(members, func(m word) bool { return m.Name == "TextField" })
 	if i < 0 || members[i].Doc == "" || len(members[i].Fields) == 0 {

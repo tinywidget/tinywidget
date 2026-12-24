@@ -52,3 +52,9 @@ func (s *Sizes) Numbers() [17]*int { return s.numbers() }
 
 // After reports whether a letter typed after s should be a capital.
 func (c TextCapitalization) After(s string) bool { return c.after(s) }
+
+// Tickers is how many widgets move by themselves.
+func (a *App) Tickers() int { return len(a.tickers) }
+
+// Focused reports whether the keyboard types into the field.
+func (t *TextField) Focused() bool { return t.app != nil && t.app.focus == t }

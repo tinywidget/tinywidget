@@ -41,6 +41,8 @@ type word struct {
 	// Code is what to write for a function.
 	Code   string `json:"code,omitempty"`
 	Fields []word `json:"fields,omitempty"`
+	// Params are the names of its type parameters. Its fields use them.
+	Params []string `json:"params,omitempty"`
 }
 
 type fit struct {
@@ -120,6 +122,11 @@ func makeWords(all []listed, paths []string) (*words, error) {
 				n.Code = call(m)
 			case *types.TypeName:
 				n.Kind, n.Type = "type", typeText(m.Type().Underlying())
+				if g, ok := m.Type().(*types.Named); ok {
+					for p := range g.TypeParams().TypeParams() {
+						n.Params = append(n.Params, p.Obj().Name())
+					}
+				}
 				switch u := m.Type().Underlying().(type) {
 				case *types.Interface:
 					n.Kind, n.Type = "interface", "interface"
@@ -222,6 +229,8 @@ func call(f *types.Func) string {
 // fits lists code for a value of type t.
 func fits(t types.Type, packages []*types.Package) (all []fit) {
 	switch u := t.(type) {
+	case *types.TypeParam:
+		return nil // the editor looks up the type it stands for
 	case *types.Basic:
 		switch {
 		case u.Info()&types.IsBoolean != 0:
@@ -234,6 +243,9 @@ func fits(t types.Type, packages []*types.Package) (all []fit) {
 		return []fit{{Code: typeText(t) + "{\n\t${}\n}"}}
 	case *types.Signature:
 		return []fit{{Code: function(u)}}
+	}
+	if typeText(t) == "{time}.Duration" {
+		return []fit{{Code: "${200} * {time}.Millisecond"}}
 	}
 	target := t
 	pointer, isPointer := t.(*types.Pointer)
@@ -259,18 +271,26 @@ func fits(t types.Type, packages []*types.Package) (all []fit) {
 				if m.Signature().TypeParams() == nil && r.Len() == 1 && types.Identical(r.At(0).Type(), t) {
 					add("{" + pkg.Path() + "}." + call(m))
 				}
+				// It can itself be the value, for a type such as Curve.
+				if s, ok := t.Underlying().(*types.Signature); ok && types.Identical(m.Signature(), s) {
+					add(name)
+				}
 			case *types.TypeName:
 				s, ok := m.Type().Underlying().(*types.Struct)
 				if !ok || !usable(s) {
 					continue
 				}
-				if n, ok := m.Type().(*types.Named); ok && n.TypeParams() != nil {
-					continue
+				made := m.Type()
+				if g, ok := made.(*types.Named); ok && g.TypeParams() != nil {
+					var err error
+					if made, name, err = instance(g, name); err != nil {
+						continue
+					}
 				}
 				switch {
-				case isInterface && !wanted.Empty() && types.Implements(types.NewPointer(m.Type()), wanted):
+				case isInterface && !wanted.Empty() && types.Implements(types.NewPointer(made), wanted):
 					add("&" + name + "{${}}")
-				case !isInterface && types.Identical(m.Type(), target):
+				case !isInterface && types.Identical(made, target):
 					if isPointer {
 						name = "&" + name
 					}
@@ -280,6 +300,19 @@ func fits(t types.Type, packages []*types.Package) (all []fit) {
 		}
 	}
 	return all
+}
+
+// instance fills in int for the types that a generic one needs, only to look at
+// it, and adds places for them to the code.
+func instance(g *types.Named, code string) (types.Type, string, error) {
+	var args []types.Type
+	var places []string
+	for p := range g.TypeParams().TypeParams() {
+		args = append(args, types.Typ[types.Int])
+		places = append(places, "${"+p.Obj().Name()+"}")
+	}
+	t, err := types.Instantiate(nil, g, args, true)
+	return t, code + "[" + strings.Join(places, ", ") + "]", err
 }
 
 // usable says if others can fill in such a struct.

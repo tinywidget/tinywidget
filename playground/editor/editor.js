@@ -29,7 +29,9 @@ function about({ signature, doc }) {
 
 function put(option) {
   return (view, completion, from, to) => {
-    snippet(option.code)(view, completion, from, to);
+    // Tab goes from one place to fill in to the next, and at last behind all.
+    const end = option.code.includes("${") && !option.more ? "${}" : "";
+    snippet(option.code + end)(view, completion, from, to);
     for (const path of option.needs) {
       const text = view.state.doc.toString();
       const change = ![...imports(view.words, text).values()].includes(path) && importChange(text, path);

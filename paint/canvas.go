@@ -57,6 +57,20 @@ func (c Color) Mix(other Color, t int) Color {
 	return isSet | Color(blend(c.Pixel(), spread(other.Pixel()), uint32(t)))
 }
 
+// Lerp is the colour between c (t = 0) and other (t = 1), also in how much
+// shines through. Next to a colour that isn't set, there is nothing between.
+func (c Color) Lerp(other Color, t float32) Color {
+	if t <= 0 {
+		return c
+	}
+	if t >= 1 || !c.Set() || !other.Set() {
+		return other
+	}
+	n := Color(t*32 + 0.5)
+	clear := (c&clearMask>>clearShift*(32-n) + other&clearMask>>clearShift*n + 16) / 32
+	return c.Mix(other, int(n)) | clear<<clearShift
+}
+
 // spread moves green to the upper half of 32 bits, which leaves room above
 // each channel to multiply all three at once.
 func spread(p uint16) uint32 { return (uint32(p) | uint32(p)<<16) & 0x07E0F81F }

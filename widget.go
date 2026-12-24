@@ -85,6 +85,7 @@ type Node struct {
 	pos         paint.Point // in the parent
 	needsLayout bool
 	needsPaint  bool
+	kept        bool // stays mounted while a builder replaces what is around it
 
 	abs   paint.Rect // in the layer
 	drawn paint.Rect // where it was last painted; empty if never
@@ -154,6 +155,14 @@ func (l *layer) mark(r paint.Rect) {
 // mount makes w and everything below it part of an app.
 func mount(app *App, l *layer, parent *Node, w Widget) {
 	n := w.Base()
+	if n.kept {
+		n.kept = false
+		if n.layer == l {
+			n.parent = parent
+			return
+		}
+		unmount(w) // its pixels are elsewhere now
+	}
 	if n.app != nil {
 		panic("tinywidget: a widget is used in two places")
 	}
@@ -172,6 +181,9 @@ func mount(app *App, l *layer, parent *Node, w Widget) {
 
 // unmount takes w and everything below it out of its app.
 func unmount(w Widget) {
+	if w.Base().kept {
+		return
+	}
 	for i := range w.ChildCount() {
 		unmount(w.ChildAt(i))
 	}

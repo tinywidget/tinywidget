@@ -94,9 +94,10 @@ page := &tw.Scaffold{
 tw.NewApp(display, touch, page).Run()
 ```
 
-`status.Set("Connected")` marks that one Text dirty. `tw.Builder` covers parts
-whose structure changes, such as a spinner that becomes a list; it allocates,
-but only when its value changes.
+`status.Set("Connected")` marks that one Text dirty. `tw.ValueListenableBuilder`
+covers parts whose structure changes, such as a spinner that becomes a list; it
+allocates, but only when its value changes. Its `Child` stays mounted meanwhile, and
+if `Builder` returns the same widget again, nothing is allocated.
 
 ## How a frame works
 

@@ -77,6 +77,20 @@ test("functions", () => {
   assert.equal(r.code, "Builder: func(t *tw.Theme) tw.Widget {\n\treturn ${}\n}");
 });
 
+test("generic widgets", () => {
+  assert.equal(at("var x = &tw.Center{Child: Animated|}").get("tw.AnimatedValueListenableBuilder").code, "&tw.AnimatedValueListenableBuilder[${T}]{${}}");
+  assert.equal(at("func f() { return &tw.ValueL| }").get("&tw.ValueListenableBuilder").code, "&tw.ValueListenableBuilder[${T}]{${}}");
+  const b = at("var x = &tw.ValueListenableBuilder[int]{\n\t|\n}", true);
+  assert.equal(b.get("Value").detail, "*tw.Value[int]");
+  assert.equal(b.get("Builder").code, "Builder: func(t *tw.Theme, value int, child tw.Widget) tw.Widget {\n\treturn ${}\n},");
+  const a = "var x = &tw.AnimatedValueListenableBuilder[tw.EdgeInsets]{";
+  assert.deepEqual(at(a + "Curve: |}").labels, ["tw.EaseIn", "tw.EaseInOut", "tw.EaseOut", "tw.Linear"]);
+  assert.equal(at(a + "Curve: |}").get("tw.EaseIn").code, "tw.EaseIn");
+  assert.equal(at(a + "D|}").get("Duration").code, "Duration: ${200} * time.Millisecond");
+  assert.deepEqual(at(a + "D|}").get("Duration").needs, ["time"]);
+  assert.match(at(a + "|}", true).get("Lerp").detail, /a tw.EdgeInsets/);
+});
+
 test("a package that isn't imported", () => {
   const r = at("var x = &tw.Icon{Icon: |}");
   assert.deepEqual(r.get("icons.Check").needs, ["github.com/tinywidget/tinywidget/paint/icons"]);

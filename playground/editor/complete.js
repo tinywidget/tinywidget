@@ -66,22 +66,36 @@ function scan(text, pos, names) {
 function typeBefore(text, at, names, outer) {
   const before = text.slice(Math.max(0, at - 200), at);
   if (outer.type?.startsWith("[]") && /[{,]\s*&?$/.test(before)) return outer.type.slice(2).replace(/^\*/, "");
-  const m = /((?:\[\]|\*)*)(\w+)\.(\w+)\s*$/.exec(before);
+  const m = /((?:\[\]|\*)*)(\w+)\.(\w+)(\[(?:[^[\]]|\[\w*\])+\])?\s*$/.exec(before);
   // After ")", it is what a function returns, and the bracket is of its code.
   if (!m || !names.has(m[2]) || /[\w.)]\s*$/.test(before.slice(0, m.index)) && !/\b(return|range|case)\s+$/.test(before.slice(0, m.index))) return;
-  return `${m[1]}{${names.get(m[2])}}.${m[3]}`;
+  return `${m[1]}{${names.get(m[2])}}.${m[3]}${m[4] ?? ""}`;
 }
 
-const parts = (type) => /^\{(.+)\}\.(\w+)$/.exec(type) ?? [];
+const parts = (type) => /^\{(.+?)\}\.(\w+)(?:\[(.*)\])?$/.exec(type) ?? [];
 
 function member(words, path, name) {
   return words.packages[path]?.members.find((m) => m.name === name);
 }
 
 function structAt(words, type) {
-  const [, path, name] = parts(type ?? "");
-  return member(words, path, name)?.fields;
+  const [, path, name, args] = parts(type ?? "");
+  const m = member(words, path, name);
+  if (!m?.params) return m?.fields;
+  // A generic one, such as Value[int]: with the types filled in.
+  const given = m.params.length === 1 ? [args] : args?.split(/,\s*/) ?? [];
+  const fill = (s) => s.replace(/\b\w+\b/g, (w) => given[m.params.indexOf(w)]?.trim() || w);
+  return m.fields.map((f) => ({ ...f, fill }));
 }
+
+// valuesOf returns what fits a field, and its type.
+function valuesOf(words, f) {
+  const type = f.fill ? f.fill(f.type) : f.type;
+  const values = words.fits[type] ?? words.fits[f.type] ?? [];
+  return { type, values: f.fill ? values.map((v) => ({ ...v, code: f.fill(v.code) })) : values };
+}
+
+const typeArgs = (m) => m.params ? `[${m.params.map((p) => "${" + p + "}").join(", ")}]` : "";
 
 // A namer writes the names of packages as this file has them, and notes those
 // that it still has to import.
@@ -133,10 +147,10 @@ export function complete(words, text, pos, explicit) {
   if (fields && onNewLine && !typed.includes(".") && !typed.includes("&")) {
     if (!/(^|\n)\s*$/.test(since) || !typed && !explicit) return null;
     const options = fields.filter((f) => !at.keys.has(f.name)).map((f) => {
-      const values = words.fits[f.type] ?? [];
+      const { values, type: text } = valuesOf(words, f);
       const value = values.length === 1 ? values[0].code : "${}";
       const { text: code, needs } = next === ":" ? { text: f.name, needs: [] } : write(`${f.name}: ${value}${comma}`);
-      const type = write(f.type).text;
+      const type = write(text).text;
       return { label: f.name, kind: "field", detail: type, code, needs, more: values.length > 1,
         about: { signature: `${f.name} ${type}`, doc: f.doc } };
     });
@@ -144,10 +158,11 @@ export function complete(words, text, pos, explicit) {
   }
 
   // What is wanted here?
-  let type;
-  if (fields && at.key && !onNewLine) type = fields.find((f) => f.name === at.key)?.type;
-  else if (at.type?.startsWith("[]")) [type, since] = [at.type.slice(2), since.replace(/^[^]*\n/, "")];
-  const fits = type && !since.trim() ? words.fits[type] ?? [] : [];
+  let fits = [];
+  const field = fields && at.key && !onNewLine && fields.find((f) => f.name === at.key);
+  if (field) fits = valuesOf(words, field).values;
+  else if (at.type?.startsWith("[]")) [fits, since] = [words.fits[at.type.slice(2)] ?? [], since.replace(/^[^]*\n/, "")];
+  if (since.trim()) fits = [];
   const [, and, name] = /^(&?)(?:(\w+)\.)?/.exec(typed);
   if (!typed && !explicit && !(at.key && fits.length > 1)) return null;
   if (typed && !name && !fits.length) return null;
@@ -157,7 +172,7 @@ export function complete(words, text, pos, explicit) {
     const { text, needs } = write(code);
     if (options.has(label)) return;
     // Someone may only change the name, before a bracket that is there.
-    const short = next === "{" || next === "(" ? text.replace(/[({][^]*/, "") : text + comma;
+    const short = "{([".includes(next || " ") ? text.replace(/[({[][^]*/, "") : text + comma;
     options.set(label, { label, kind, detail, code: short, needs, better, about });
   };
   for (const f of fits) {
@@ -181,7 +196,7 @@ export function complete(words, text, pos, explicit) {
     const widgets = new Set(Object.entries(words.fits).filter(([t]) => t.endsWith("}.Widget") && t[0] === "{").flatMap(([, l]) => l.map((f) => `${f.path}.${f.name}`)));
     for (const m of words.packages[path]?.members ?? []) {
       if (and && m.kind !== "struct" && m.kind !== "variable") continue;
-      const code = `${and}{${path}}.` + (m.kind === "function" ? m.code : m.name + (and && m.kind === "struct" ? "{${}}" : ""));
+      const code = `${and}{${path}}.` + (m.kind === "function" ? m.code : m.name + (and && m.kind === "struct" ? typeArgs(m) + "{${}}" : ""));
       add(`${and}${name}.${m.name}`, m.kind, code, widgets.has(`${path}.${m.name}`) ? 1 : 0, { signature: signature(m, path, write), doc: m.doc },
         m.kind === "function" ? write(m.type).text.slice(4) : undefined);
     }
@@ -201,7 +216,7 @@ export function explain(words, text, pos) {
   const m = path && member(words, path, name);
   if (m) return { from, to, signature: signature(m, path, write), doc: m.doc };
   const f = /^\s*:(?!=)/.test(text.slice(to)) && structAt(words, at.type)?.find((f) => f.name === name);
-  return f ? { from, to, signature: `${name} ${write(f.type).text}`, doc: f.doc } : null;
+  return f ? { from, to, signature: `${name} ${write(valuesOf(words, f).type).text}`, doc: f.doc } : null;
 }
 
 // importChange returns { from, insert } to import another package.
