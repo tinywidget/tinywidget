@@ -45,6 +45,8 @@ type App struct {
 
 	canvas paint.Canvas // what is being painted in
 	shift  paint.Point  // from the layer being painted to its pixels in canvas
+	until  *Node        // if set, paint stops before it
+	done   bool         // it did
 
 	// Clock tells the time. Tests can replace it before the first Step.
 	Clock func() time.Time
@@ -128,19 +130,25 @@ func relayout(w Widget) {
 	}
 }
 
-// newLayer returns memory for a layer, reusing old memory if some fits.
+// newLayer returns memory for a layer. Without any left, the app fails.
 func (a *App) newLayer(w, h int) []uint16 {
+	pix := a.tryLayer(w, h)
+	if pix == nil {
+		a.fail(ErrLayerMemory)
+	}
+	return pix
+}
+
+// tryLayer returns memory for w x h pixels, or nil. It reuses old memory if
+// some fits.
+func (a *App) tryLayer(w, h int) []uint16 {
 	for i, pix := range a.spare {
 		if len(pix) >= w*h {
 			a.spare = append(a.spare[:i], a.spare[i+1:]...)
 			return pix
 		}
 	}
-	pix := a.blit.NewLayer(w, h)
-	if pix == nil {
-		a.fail(ErrLayerMemory)
-	}
-	return pix
+	return a.blit.NewLayer(w, h)
 }
 
 func (a *App) freeLayer(pix []uint16) {
@@ -219,6 +227,7 @@ func (a *App) Step() (drawn bool, err error) {
 			LayoutChild(p.root, Tight(a.screen.bounds.X1, a.screen.bounds.Y1))
 			locate(p.root, paint.Point{})
 		}
+		p.captureStrips(nil)
 	}
 	for _, v := range a.views {
 		if v.onScreen() {
@@ -257,6 +266,12 @@ func (a *App) Step() (drawn bool, err error) {
 // paint paints the part of w that is in clip, a rectangle in w's layer.
 func (a *App) paint(w Widget, clip paint.Rect) {
 	n := w.Base()
+	if a.until != nil {
+		a.done = a.done || n == a.until
+		if a.done {
+			return
+		}
+	}
 	clip = clip.Intersect(n.abs)
 	if clip.Empty() {
 		return
@@ -268,8 +283,15 @@ func (a *App) paint(w Widget, clip paint.Rect) {
 			n.painter.Paint(&a.canvas)
 		}
 	}
+	stack, _ := w.(*Stack)
 	for i := range w.ChildCount() {
-		a.paint(w.ChildAt(i), clip)
+		r := clip
+		if stack != nil { // the only one whose children cover each other
+			for _, above := range stack.Children[i+1:] {
+				r = cutOff(above, r, clip)
+			}
+		}
+		a.paint(w.ChildAt(i), r)
 	}
 }
 
@@ -281,21 +303,25 @@ func uncovered(w Widget, clip, bound paint.Rect) paint.Rect {
 		if clip.Empty() {
 			break
 		}
-		c := w.ChildAt(i)
-		n := c.Base()
-		r := n.abs.Intersect(bound)
-		if n.opaquer == nil || !n.opaquer.Opaque() {
-			clip = uncovered(c, clip, r)
-			continue
+		clip = cutOff(w.ChildAt(i), clip, bound)
+	}
+	return clip
+}
+
+// cutOff is uncovered for w itself and what is inside it.
+func cutOff(w Widget, clip, bound paint.Rect) paint.Rect {
+	n := w.Base()
+	r := n.abs.Intersect(bound)
+	if n.opaquer == nil || !n.opaquer.Opaque() {
+		return uncovered(w, clip, r)
+	}
+	// Cut it off, if a rectangle is left then.
+	if r.X0 <= clip.X0 && r.X1 >= clip.X1 {
+		if r.Y0 <= clip.Y0 {
+			clip.Y0 = max(clip.Y0, r.Y1)
 		}
-		// Cut it off, if a rectangle is left then.
-		if r.X0 <= clip.X0 && r.X1 >= clip.X1 {
-			if r.Y0 <= clip.Y0 {
-				clip.Y0 = max(clip.Y0, r.Y1)
-			}
-			if r.Y1 >= clip.Y1 {
-				clip.Y1 = min(clip.Y1, r.Y0)
-			}
+		if r.Y1 >= clip.Y1 {
+			clip.Y1 = min(clip.Y1, r.Y0)
 		}
 	}
 	return clip

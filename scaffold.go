@@ -40,7 +40,7 @@ func (s *Scaffold) Layout(c Constraints) Size {
 func (s *Scaffold) Opaque() bool { return true }
 
 func (s *Scaffold) Paint(c *paint.Canvas) {
-	c.Fill(paint.XYWH(0, 0, s.size.W, s.size.H), s.BackgroundColor.Or(s.Theme().Colors.Surface))
+	c.Fill(paint.XYWH(0, 0, s.size.W, s.size.H), s.BackgroundColor.Or(s.Theme().Colors.Surface).WithOpacity(100))
 }
 
 // AppBar is the bar at the top of a page. On a page that was pushed it has a

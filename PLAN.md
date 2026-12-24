@@ -163,8 +163,8 @@ small program in `cmd/` that shows it.
 
 | Group | Version 1 | Later |
 | --- | --- | --- |
-| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Stack, Positioned | Wrap, GridView |
-| Display | Text, Icon, Divider, Card, CircularProgressIndicator, LinearProgressIndicator | Image, charts |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Positioned | Wrap, GridView |
+| Display | Text, Image, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator | charts |
 | Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField | Slider, Radio, DropdownButton |
 | Scrolling | ListView, SingleChildScrollView, ListTile | pull to refresh |
 | Structure | Scaffold, AppBar, Navigator, AlertDialog, SnackBar, Theme | tabs, drawer |
@@ -367,6 +367,23 @@ their own in the same repository, so a release needs a tag for each:
 `v0.1.0`, `backend/desktop/v0.1.0` and `backend/jc4880/v0.1.0`. Their `go.mod`
 files name the toolkit version they need; the `replace` lines there only count
 inside this repository.
+
+After the first release, 2026-12-23, for a weather app: Image, Card,
+translucent colours, horizontal scrolling, `Polyline` and `Gradient`. On the
+board, a strip of 24 cells on a translucent card over a 480x400 picture:
+
+| | |
+| --- | --- |
+| Work per frame while the strip moves | 8.9 ms, worst 9.1 ms, no late frames |
+| The same without remembering what is behind it | 18.2 ms |
+| Reading 112 KB of a picture from flash | 11 ms, from PSRAM 2.4 ms |
+| Curve of 100 points across the screen, once | 5.8 ms |
+| Allocations while scrolling | 0 |
+
+Scrolling the page up and down over that picture is late for about 2 frames in
+100, when it paints the picture and the card again. Not made: Slider,
+RefreshIndicator, and PageView, which would have to paint a whole screen for
+each frame.
 
 ## Risks
 

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/tinywidget/tinywidget/paint"
+	"github.com/tinywidget/tinywidget/scroll"
 )
 
 // pressDelay is how long a finger rests on something in a scroll view before
@@ -17,9 +18,11 @@ type finger struct {
 	down     bool
 	start    paint.Point
 	since    time.Time
-	told     bool // the target got a PointerDown
-	dragging bool // the view follows the finger
-	typing   bool // it landed on the keyboard
+	told     bool             // the target got a PointerDown
+	dragging *scroll.Scroller // what follows the finger, or nil
+	sideways bool             // it follows it left and right
+	caught   bool             // it was gliding, and the finger hasn't picked a direction
+	typing   bool             // it landed on the keyboard
 }
 
 func (a *App) readPointer(now time.Time) {
@@ -53,28 +56,42 @@ func (a *App) readPointer(now time.Time) {
 		if a.slide.page == nil { // pages that move can't be tapped
 			hit(a.pages[len(a.pages)-1].root, p, &f.found)
 		}
-		if f.view != nil {
-			if !f.view.canScroll() {
-				f.view = nil
-			} else if f.target == nil || f.view.pos.Moving() {
-				// Nothing to tap, or this finger stops a gliding list.
-				f.drag(p)
-			}
+		if f.view != nil && !f.view.canScroll() {
+			f.view = nil
 		}
-		if f.view == nil {
+		if f.strip != nil && !f.strip.view.canScroll() {
+			f.strip = nil
+		}
+		switch {
+		case f.strip != nil && f.strip.view.pos.Moving():
+			f.drag(p, true) // this finger stops a gliding view
+			f.caught = true
+		case f.view != nil && (f.view.pos.Moving() || f.target == nil && f.strip == nil):
+			f.drag(p, false) // the same, or there is nothing to tap
+			f.caught = true
+		case f.view == nil && f.strip == nil:
 			f.tell(PointerDown, p)
 		}
 
 	case down:
-		moved := max(p.Y-f.start.Y, f.start.Y-p.Y)
+		dx, dy := max(p.X-f.start.X, f.start.X-p.X), max(p.Y-f.start.Y, f.start.Y-p.Y)
+		slop := a.theme.DragSlop
+		// Of two scroll views, the direction of the finger picks one.
+		across := f.strip != nil && dx > slop && dx > dy
+		along := f.view != nil && dy > slop && (f.strip == nil || dy >= dx)
 		switch {
-		case f.dragging:
-			f.view.pos.Move(float32(y))
-		case f.view != nil && moved > a.theme.DragSlop:
+		case f.dragging != nil && (!f.caught || !across && !along || across == f.sideways):
+			f.dragging.Move(f.follows(p))
+			f.caught = f.caught && !across && !along
+		case across || along:
 			if f.told {
 				f.tell(PointerCancel, p)
 			}
-			f.drag(p)
+			if f.dragging != nil { // the one it caught
+				f.dragging.Release()
+				f.caught = false
+			}
+			f.drag(p, across)
 		case f.told:
 			f.tell(PointerMove, p)
 		case now.Sub(f.since) >= pressDelay:
@@ -83,8 +100,8 @@ func (a *App) readPointer(now time.Time) {
 
 	case f.down:
 		f.down = false
-		if f.dragging {
-			f.view.pos.Release()
+		if f.dragging != nil {
+			f.dragging.Release()
 			break
 		}
 		if !f.told {
@@ -97,23 +114,36 @@ func (a *App) readPointer(now time.Time) {
 	}
 }
 
-// drag hands the finger to the scroll view.
-func (f *finger) drag(p paint.Point) {
-	f.dragging, f.target = true, nil
-	f.view.pos.Press(float32(p.Y))
+// drag hands the finger to the scroll view, or to the horizontal one.
+func (f *finger) drag(p paint.Point, sideways bool) {
+	f.sideways, f.target = sideways, nil
+	if sideways {
+		f.dragging = &f.strip.view.pos
+	} else {
+		f.dragging = &f.view.pos
+	}
+	f.dragging.Press(f.follows(p))
+}
+
+// follows is the coordinate that what is dragged goes by.
+func (f *finger) follows(p paint.Point) float32 {
+	if f.sideways {
+		return float32(p.X)
+	}
+	return float32(p.Y)
 }
 
 // cancel lets go of what the finger is on. It does nothing more until it
 // lifts, except on the keyboard.
 func (f *finger) cancel() {
-	if f.dragging {
-		f.view.pos.Release()
+	if f.dragging != nil {
+		f.dragging.Release()
 	}
 	if f.told {
 		f.told = false
 		f.tell(PointerCancel, f.start)
 	}
-	f.found, f.dragging, f.told = found{}, false, false
+	f.found, f.dragging, f.told = found{}, nil, false
 }
 
 func (f *finger) tell(kind PointerKind, p paint.Point) {

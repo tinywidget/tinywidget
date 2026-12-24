@@ -1,6 +1,11 @@
 package tinywidget
 
-import "github.com/tinywidget/tinywidget/paint"
+import (
+	"slices"
+	"time"
+
+	"github.com/tinywidget/tinywidget/paint"
+)
 
 // ListView scrolls through rows of equal height. Only the rows on the screen
 // and a few around them exist, so the list can be very long. It takes all the
@@ -136,35 +141,85 @@ func (l *ListView) hit(p paint.Point, f *found) {
 	}
 }
 
-// SingleChildScrollView scrolls a child that may be taller than the screen.
+// Axis is a direction to scroll in.
+type Axis uint8
+
+const (
+	Vertical Axis = iota
+	Horizontal
+)
+
+// SingleChildScrollView scrolls a child that may be bigger than the screen.
 // All of the child exists all the time; for many rows, use a ListView. It
 // takes all the room it can get, so in a Column it has to be in an Expanded.
+//
+// A Horizontal one is as high as its child. It can be inside a vertical one,
+// and what is behind it shines through.
 type SingleChildScrollView struct {
 	Node
-	Child Widget
-	view  viewport
+	ScrollDirection Axis // can't change while the widget is on a page
+	Child           Widget
+
+	view viewport
+
+	// For a horizontal one:
+	last     time.Time   // of the last tick
+	moved    bool        // since the last frame
+	behind   paint.Image // what is behind it, so that moving it is quick
+	behindOK bool        // that is up to date
 }
 
 // Offset is how far the child is scrolled, in pixels.
 func (s *SingleChildScrollView) Offset() int { return s.view.offset }
 
-// ScrollTo moves smoothly until the offset is y, or as close to that as the
+// ScrollTo moves smoothly until the offset is at, or as close to that as the
 // ends allow.
-func (s *SingleChildScrollView) ScrollTo(y int) { s.view.pos.ScrollTo(float32(y)) }
+func (s *SingleChildScrollView) ScrollTo(at int) { s.view.pos.ScrollTo(float32(at)) }
+
+func (s *SingleChildScrollView) sideways() bool { return s.ScrollDirection == Horizontal }
 
 func (s *SingleChildScrollView) viewport() *viewport { return &s.view }
 
+// A vertical view's child is in a layer of its own, so for its parents it has
+// none. A horizontal one's is painted with everything else, only further left.
+
+func (s *SingleChildScrollView) ChildCount() int {
+	if s.sideways() {
+		return one(s.Child)
+	}
+	return 0
+}
+
+func (s *SingleChildScrollView) ChildAt(int) Widget { return s.Child }
+
 func (s *SingleChildScrollView) Mount() {
+	if s.sideways() {
+		s.app.addTicker(s)
+		s.layer.strips = append(s.layer.strips, s)
+		return
+	}
 	s.view.mount(&s.Node, s)
 	mount(s.app, &s.view.layer, nil, s.Child)
 }
 
 func (s *SingleChildScrollView) Unmount() {
+	if s.sideways() {
+		s.app.dropTicker(s)
+		if i := slices.Index(s.layer.strips, s); i >= 0 {
+			s.layer.strips = slices.Delete(s.layer.strips, i, i+1)
+		}
+		s.app.freeLayer(s.behind.Pix)
+		s.behind, s.behindOK = paint.Image{}, false
+		return
+	}
 	unmount(s.Child)
 	s.view.unmount()
 }
 
 func (s *SingleChildScrollView) Layout(c Constraints) Size {
+	if s.sideways() {
+		return s.layoutSideways(c)
+	}
 	const tile = 64
 	s.size = viewSize(c)
 	s.view.resize(s.size, tile)
@@ -172,8 +227,97 @@ func (s *SingleChildScrollView) Layout(c Constraints) Size {
 	return s.size
 }
 
-func (s *SingleChildScrollView) Opaque() bool          { return true }
-func (s *SingleChildScrollView) Paint(c *paint.Canvas) { s.view.show(c) }
+func (s *SingleChildScrollView) layoutSideways(c Constraints) Size {
+	if c.MaxW == Inf {
+		noLimit()
+	}
+	size := Size{W: c.MaxW, H: c.MinH}
+	if s.Child != nil {
+		n := LayoutChild(s.Child, Constraints{0, Inf, c.MinH, c.MaxH})
+		PlaceChild(s.Child, -s.view.offset, 0)
+		size.H = n.H
+		s.view.pos.Content = float32(n.W)
+	}
+	s.view.pos.View = float32(size.W)
+	return size
+}
+
+// tick moves the child of a horizontal view along.
+func (s *SingleChildScrollView) tick(now time.Time) {
+	dt := min(float32(now.Sub(s.last).Seconds()), 0.05)
+	s.last = now
+	if s.Child == nil || !s.view.pos.Moving() {
+		return
+	}
+	s.view.pos.Step(dt)
+	if at := s.view.pos.Offset(); at != s.view.offset {
+		// Nothing changes its size, so there is no need for a new layout.
+		shiftBy(s.Child, s.view.offset-at)
+		s.Child.Base().pos.X = -at
+		s.view.offset = at
+		s.moved = true
+		s.layer.damage.add(s.abs.Intersect(s.layer.bounds)) // what is behind it stays
+	}
+}
+
+// captureStrips gets what is behind the horizontal views that move. v is the
+// viewport that l belongs to, or nil for a page.
+func (l *layer) captureStrips(v *viewport) {
+	for _, s := range l.strips {
+		if s.moved && !s.behindOK {
+			s.capture(v)
+		}
+		s.moved = false
+	}
+}
+
+func (s *SingleChildScrollView) capture(v *viewport) {
+	a, w, h := s.app, s.abs.W(), s.abs.H()
+	if v == nil && s.layer.page.modal || w == 0 || h == 0 {
+		return // it is painted the slow way
+	}
+	if s.behind.W != w || s.behind.H != h {
+		a.freeLayer(s.behind.Pix)
+		s.behind = paint.Image{Pix: a.tryLayer(w, h), W: w, H: h}
+	}
+	if s.behind.Pix == nil {
+		return
+	}
+	a.canvas = paint.NewCanvas(s.behind.Pix, w, h)
+	a.shift = paint.Point{X: -s.abs.X0, Y: -s.abs.Y0}
+	all := a.canvas.Clip
+	a.canvas.Fill(all, a.theme.Colors.Surface.WithOpacity(100))
+	a.until, a.done = &s.Node, false
+	if v == nil {
+		a.paint(s.layer.page.root, s.abs)
+	} else {
+		v.src.paint(s.abs.Y0/v.tile, s.abs)
+	}
+	a.until = nil
+	a.blit.Flush(s.behind, all)
+	s.behindOK = true
+}
+
+// shiftBy moves w and everything in it sideways in its layer.
+func shiftBy(w Widget, dx int) {
+	n := w.Base()
+	n.abs = n.abs.Add(paint.Point{X: dx})
+	n.drawn = n.drawn.Add(paint.Point{X: dx})
+	for i := range w.ChildCount() {
+		shiftBy(w.ChildAt(i), dx)
+	}
+}
+
+// Opaque is true for a horizontal view while it paints what is behind it.
+func (s *SingleChildScrollView) Opaque() bool { return !s.sideways() || s.behindOK }
+
+func (s *SingleChildScrollView) Paint(c *paint.Canvas) {
+	if !s.sideways() {
+		s.view.show(c)
+	} else if s.behindOK {
+		s.app.copyTo(c.Clip, s.behind, c.Clip.Add(paint.Point{X: -c.Origin.X, Y: -c.Origin.Y}))
+	}
+}
 
 func (s *SingleChildScrollView) arrange() {
 	if !s.view.needsLayout {
@@ -201,9 +345,13 @@ func (s *SingleChildScrollView) hit(p paint.Point, f *found) { hit(s.Child, p, f
 // them it would be invisible.
 func viewSize(c Constraints) Size {
 	if c.MaxW == Inf || c.MaxH == Inf {
-		panic("tinywidget: a scroll view has no limit to its size; in a Row or Column, put it in an Expanded")
+		noLimit()
 	}
 	return Size{c.MaxW, c.MaxH}
+}
+
+func noLimit() {
+	panic("tinywidget: a scroll view has no limit to its size; in a Row or Column, put it in an Expanded")
 }
 
 // fill is the biggest size c allows, or the smallest where it has no limit.

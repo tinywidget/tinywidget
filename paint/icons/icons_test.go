@@ -13,7 +13,7 @@ var save = flag.String("png", "", "write a picture of the icons to this file")
 
 func TestIcons(t *testing.T) {
 	all := []*paint.Icon{icons.ArrowBack, icons.Backspace, icons.Check, icons.Close, icons.ExpandMore, icons.KeyboardReturn,
-		icons.Lock, icons.Refresh, icons.Shift, icons.ShiftLock, icons.Visibility, icons.Wifi1, icons.Wifi2, icons.Wifi3, icons.Wifi4}
+		icons.Lock, icons.Place, icons.Refresh, icons.Settings, icons.Shift, icons.ShiftLock, icons.Visibility, icons.Wifi1, icons.Wifi2, icons.Wifi3, icons.Wifi4}
 	s := widgettest.NewScreen(len(all)*40, 40)
 	c := paint.NewCanvas(s.Back(), s.W, s.H)
 	c.Fill(c.Clip, paint.Hex(0xFFFFFF))

@@ -115,7 +115,7 @@ func (f *Font) RuneWidth(r rune) int { return int(f.glyph(r)[7]) }
 
 // Rune is Text for a single character.
 func (c *Canvas) Rune(f *Font, x, y int, r rune, col Color) int {
-	p, over := col.Pixel(), spread(col.Pixel())
+	k := col.ink()
 	bits := f.data[fontHeader+Glyphs*glyphSize:]
 	top := y + c.Origin.Y + f.Ascent()
 	pen := x + c.Origin.X
@@ -137,7 +137,7 @@ func (c *Canvas) Rune(f *Font, x, y int, r rune, col Color) int {
 			t := bits[n>>1] >> (4 * (1 - n&1)) & 15
 			n++
 			if t != 0 {
-				row[i] = cover(row[i], p, over, coverage[t])
+				row[i] = k.on(row[i], coverage[t])
 			}
 		}
 	}
@@ -155,7 +155,7 @@ func (c *Canvas) Icon(icon *Icon, x, y int, col Color) {
 	if !col.Set() {
 		return
 	}
-	p, over := col.Pixel(), spread(col.Pixel())
+	k := col.ink()
 	r := XYWH(x+c.Origin.X, y+c.Origin.Y, icon.Size, icon.Size)
 	see := r.Intersect(c.Clip)
 	if see.Empty() {
@@ -166,7 +166,7 @@ func (c *Canvas) Icon(icon *Icon, x, y int, col Color) {
 		row := c.Pix[yy*c.W+see.X0 : yy*c.W+see.X1]
 		for i := range row {
 			if t := icon.Bits[n>>1] >> (4 * (1 - n&1)) & 15; t != 0 {
-				row[i] = cover(row[i], p, over, coverage[t])
+				row[i] = k.on(row[i], coverage[t])
 			}
 			n++
 		}

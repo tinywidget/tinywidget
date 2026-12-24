@@ -5,11 +5,17 @@ package paint
 
 import "unsafe"
 
-// Color is an RGB565 pixel. The zero Color means "not set", so a widget can
+// Color is an RGB565 pixel, and how much shines through it. The zero Color means "not set", so a widget can
 // tell black from a colour nobody chose. Drawing with it draws nothing.
 type Color uint32
 
-const isSet = 1 << 31
+const (
+	isSet = 1 << 31
+	// Bits 16 to 21 say how much shines through, from 0 for a solid colour
+	// to 32 for one that can't be seen.
+	clearShift = 16
+	clearMask  = 63 << clearShift
+)
 
 // RGB makes a colour from 8-bit channels.
 func RGB(r, g, b uint8) Color {
@@ -22,6 +28,19 @@ func Hex(rgb uint32) Color { return RGB(uint8(rgb>>16), uint8(rgb>>8), uint8(rgb
 // Set reports whether c is a colour at all.
 func (c Color) Set() bool { return c&isSet != 0 }
 
+// WithOpacity lets what is behind the colour shine through: 100 percent is
+// solid, 0 can't be seen.
+func (c Color) WithOpacity(percent int) Color {
+	if !c.Set() {
+		return c
+	}
+	percent = min(max(percent, 0), 100)
+	return c&^clearMask | Color((100-percent)*32+50)/100<<clearShift
+}
+
+// Solid reports whether c is a colour that hides what is behind it.
+func (c Color) Solid() bool { return c.Set() && c&clearMask == 0 }
+
 // Pixel is the colour as the display wants it.
 func (c Color) Pixel() uint16 { return uint16(c) }
 
@@ -33,7 +52,7 @@ func (c Color) Or(other Color) Color {
 	return other
 }
 
-// Mix blends from c (t = 0) to other (t = 32).
+// Mix blends from c (t = 0) to other (t = 32), both taken as solid.
 func (c Color) Mix(other Color, t int) Color {
 	return isSet | Color(blend(c.Pixel(), spread(other.Pixel()), uint32(t)))
 }
@@ -47,6 +66,32 @@ func blend(under uint16, over, a uint32) uint16 {
 	u := spread(under)
 	m := (u + ((over-u)*a)>>5) & 0x07E0F81F
 	return uint16(m | m>>16)
+}
+
+// ink is a colour made ready for drawing.
+type ink struct {
+	p       uint16
+	over    uint32
+	opacity uint32 // 0 to 32
+}
+
+func (c Color) ink() ink {
+	return ink{c.Pixel(), spread(c.Pixel()), 32 - uint32(c&clearMask>>clearShift)}
+}
+
+// on is the ink on top of a pixel that it covers in part; a is 0 to 32.
+func (k *ink) on(under uint16, a uint8) uint16 {
+	n := uint32(a)
+	if k.opacity != 32 {
+		n = n * k.opacity >> 5
+	}
+	switch n {
+	case 0:
+		return under
+	case 32:
+		return k.p
+	}
+	return blend(under, k.over, n)
 }
 
 // Point is a position in pixels, x to the right and y down.
@@ -125,11 +170,20 @@ func (c *Canvas) Fill(r Rect, col Color) {
 	if r.Empty() || !col.Set() {
 		return
 	}
-	p := col.Pixel()
+	k := col.ink()
 	for y := r.Y0; y < r.Y1; y++ {
 		row := c.Pix[y*c.W+r.X0 : y*c.W+r.X1]
-		for i := range row {
-			row[i] = p
+		if k.opacity == 32 {
+			for i := range row {
+				row[i] = k.p
+			}
+		} else {
+			// The same as blend, with less to do for each pixel.
+			keep, add := 32-k.opacity, k.over*k.opacity
+			for i, under := range row {
+				m := (spread(under)*keep + add) >> 5 & 0x07E0F81F
+				row[i] = uint16(m | m>>16)
+			}
 		}
 	}
 }
@@ -173,7 +227,7 @@ func (c *Canvas) RRect(r Rect, radius int, col Color) {
 	c.Fill(Rect{r.X0 + radius, r.Y1 - radius, r.X1 - radius, r.Y1}, col)
 
 	mask := corner(radius)
-	p, over := col.Pixel(), spread(col.Pixel())
+	k := col.ink()
 	at := r.Add(c.Origin)
 	for my := range radius {
 		for _, y := range [2]int{at.Y0 + my, at.Y1 - 1 - my} {
@@ -183,24 +237,14 @@ func (c *Canvas) RRect(r Rect, radius int, col Color) {
 			row := c.Pix[y*c.W:][:c.W]
 			for mx, a := range mask[my*radius:][:radius] {
 				if x := at.X0 + mx; x >= c.Clip.X0 && x < c.Clip.X1 {
-					row[x] = cover(row[x], p, over, a)
+					row[x] = k.on(row[x], a)
 				}
 				if x := at.X1 - 1 - mx; x >= c.Clip.X0 && x < c.Clip.X1 {
-					row[x] = cover(row[x], p, over, a)
+					row[x] = k.on(row[x], a)
 				}
 			}
 		}
 	}
-}
-
-func cover(under, p uint16, over uint32, a uint8) uint16 {
-	switch a {
-	case 0:
-		return under
-	case 32:
-		return p
-	}
-	return blend(under, over, uint32(a))
 }
 
 // corners keeps the coverage of the top left corner for each radius used,

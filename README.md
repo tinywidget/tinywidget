@@ -211,6 +211,16 @@ go func() {
 **Themes:** `app.SetTheme(&tw.Dark)`, or a copy of `tw.Light` with your own
 colours. `paint.Hex(0x6750A4)`, from `github.com/tinywidget/tinywidget/paint`, makes a colour.
 
+`WithOpacity(40)` makes a colour that what is behind it shines through, such
+as for a Container on top of a picture.
+
+**Pictures** are `paint.Picture`s: strings of RGB565 pixels, with or without
+4 bits of opacity for each. `go doc ./paint Picture` has the layout for a
+converter. Flash is slow to read, so on the board an Image copies pictures of
+more than 32 KB to PSRAM when it first paints them; that takes about 35 ms for
+480x400 pixels. For curves and gradients in a widget of your own, the canvas
+has `Polyline` and `Gradient`.
+
 **Text** can have the characters of ASCII and Latin-1 and `– — ‘ ’ “ ” … • €`.
 Others show as a box.
 
@@ -225,9 +235,9 @@ lists the icons, and `go doc -all ./paint` has colours and drawing.
 
 | Group | Widgets |
 | --- | --- |
-| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Stack, Visibility |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Visibility |
 | Scrolling | ListView, SingleChildScrollView |
-| Display | Text, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator |
+| Display | Text, Image, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator |
 | Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField |
 | Pages | Scaffold, AppBar, ListTile, AlertDialog |
 
@@ -236,8 +246,11 @@ Differences from Flutter, besides `Value`:
 - The rows of a ListView all have the same height.
 - There is no Positioned: in a Stack, use Align or Padding.
 - LinearProgressIndicator counts in percent.
-- Not there yet: images, horizontal scrolling, and a scroll view inside
-  another.
+- An Image doesn't scale its picture.
+- Of scroll views, only a SingleChildScrollView can be Horizontal. It can be
+  inside a vertical one, but a vertical one can't be inside another.
+- A vertical scroll view has the theme's Surface as its background, so nothing
+  behind it can be seen.
 
 ## Tests
 

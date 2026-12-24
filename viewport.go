@@ -91,7 +91,7 @@ func (v *viewport) fillBlank() {
 	v.app.blit.Flush(v.ring, r)
 }
 
-func (v *viewport) background() paint.Color { return v.app.theme.Colors.Surface }
+func (v *viewport) background() paint.Color { return v.app.theme.Colors.Surface.WithOpacity(100) }
 
 // setHeight says how tall the contents are.
 func (v *viewport) setHeight(h int) {
@@ -144,6 +144,7 @@ func (v *viewport) prepare() {
 		return
 	}
 	v.src.arrange()
+	v.captureStrips(v)
 
 	// Repaint what changed in tiles that are there already.
 	todo := v.damage

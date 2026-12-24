@@ -85,7 +85,8 @@ func (b *SizedBox) Layout(c Constraints) Size {
 	return layoutOnly(b.Child, c.tighten(b.Width, b.Height))
 }
 
-// Container is a coloured box around its child. A side of 0 is up to the
+// Container is a coloured box around its child. With a colour from
+// paint.Color.WithOpacity, what is behind it shines through. A side of 0 is up to the
 // child, or as big as possible if there is none.
 type Container struct {
 	Node
@@ -107,8 +108,8 @@ func (b *Container) Layout(c Constraints) Size {
 	return pad(b.Child, b.Padding, c)
 }
 
-// Opaque is true for a coloured box without rounded corners.
-func (b *Container) Opaque() bool { return b.Color.Set() && b.BorderRadius == 0 }
+// Opaque is true for a box in a solid colour without rounded corners.
+func (b *Container) Opaque() bool { return b.Color.Solid() && b.BorderRadius == 0 }
 
 func (b *Container) Paint(c *paint.Canvas) {
 	c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), b.BorderRadius, b.Color)

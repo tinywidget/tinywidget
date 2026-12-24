@@ -137,10 +137,19 @@ type layer struct {
 	needsLayout bool
 	bounds      paint.Rect
 	damage      region
+	strips      []*SingleChildScrollView // the horizontal ones in it
 }
 
 // mark asks for the part of r that is in the layer to be repainted.
-func (l *layer) mark(r paint.Rect) { l.damage.add(r.Intersect(l.bounds)) }
+func (l *layer) mark(r paint.Rect) {
+	r = r.Intersect(l.bounds)
+	l.damage.add(r)
+	for _, s := range l.strips {
+		if s.behindOK && !r.Intersect(s.abs).Empty() {
+			s.behindOK = false // it may be what is behind that changed
+		}
+	}
+}
 
 // mount makes w and everything below it part of an app.
 func mount(app *App, l *layer, parent *Node, w Widget) {
@@ -212,6 +221,8 @@ type found struct {
 	target Widget      // the innermost widget that reacts to touch, or nil
 	shift  paint.Point // from the target's layer to the screen
 	view   *viewport   // the scroll view around it, or nil
+
+	strip *SingleChildScrollView // the horizontal one around it, or nil
 }
 
 // hit looks for what is at p, a position in w's layer. It returns whether it
@@ -221,7 +232,11 @@ func hit(w Widget, p paint.Point, f *found) bool {
 	if !n.abs.Contains(p) {
 		return false
 	}
-	if s, ok := w.(scrollable); ok {
+	strip, _ := w.(*SingleChildScrollView)
+	if strip != nil && !strip.sideways() {
+		strip = nil
+	}
+	if s, ok := w.(scrollable); ok && strip == nil {
 		v := s.viewport()
 		f.view = v
 		f.shift = paint.Point{X: n.abs.X0, Y: n.abs.Y0 - v.offset}
@@ -230,8 +245,14 @@ func hit(w Widget, p paint.Point, f *found) bool {
 	}
 	for i := w.ChildCount() - 1; i >= 0; i-- { // the last child is on top
 		if hit(w.ChildAt(i), p, f) {
+			if f.strip == nil {
+				f.strip = strip
+			}
 			return true
 		}
+	}
+	if f.strip == nil {
+		f.strip = strip
 	}
 	if _, ok := w.(PointerHandler); ok {
 		f.target = w
