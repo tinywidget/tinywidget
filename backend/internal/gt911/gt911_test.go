@@ -9,9 +9,14 @@ import (
 type fakeChip struct {
 	addr uint16
 	mem  map[uint16]byte
+	fail int // how many transfers fail first
 }
 
 func (c *fakeChip) Tx(addr uint16, w, r []byte) error {
+	if c.fail > 0 {
+		c.fail--
+		return errors.New("nack")
+	}
 	if addr != c.addr {
 		return errors.New("nack")
 	}
@@ -56,5 +61,15 @@ func TestRead(t *testing.T) {
 func TestNotFound(t *testing.T) {
 	if _, err := New(&fakeChip{addr: 0x40}); err != ErrNotFound {
 		t.Error(err)
+	}
+}
+
+func TestFirstTransferFails(t *testing.T) {
+	for _, addr := range addresses {
+		c := &fakeChip{addr: addr, mem: map[uint16]byte{}, fail: 1}
+		c.set(regProductID, '9', '1', '1', 0)
+		if d, err := New(c); err != nil || d.Address() != addr {
+			t.Errorf("%#x: %v", addr, err)
+		}
 	}
 }

@@ -33,7 +33,10 @@ type Device struct {
 // New finds the controller on the bus.
 func New(bus Bus) (*Device, error) {
 	d := &Device{bus: bus}
-	for _, d.addr = range addresses {
+	// On the Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3, the first transfer after
+	// setting up the bus always fails, so each address gets more than one try.
+	for i := range 3 * len(addresses) {
+		d.addr = addresses[i%len(addresses)]
 		if d.read(regProductID, d.r[:4]) != nil || string(d.r[:3]) != "911" {
 			continue
 		}

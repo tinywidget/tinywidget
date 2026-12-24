@@ -394,8 +394,10 @@ each frame.
 
 Two Waveshare boards, 2026-12-23. What the P4 boards share is in
 `backend/internal/p4`. The ESP32-P4-WIFI6-Touch-LCD-4.3 needs only other
-settings, and on chip revision 3 another clock for the display link; it has not
-run on the board. The ESP32-S3-Touch-LCD-3.5B has a driver of its own, because
+settings, and on chip revision 3 another clock for the display link. It ran on
+a board with revision 1.3 on 2026-12-24, at 60 frames a second and with 10 ms of
+work per frame; revision 3 is still untested. The first message to its touch
+chip always fails, so the driver tries again. The ESP32-S3-Touch-LCD-3.5B has a driver of its own, because
 its display has memory and a QSPI link that takes 15.4 ms for a whole picture:
 
 | On the ESP32-S3, scrolling 320x400 pixels | |

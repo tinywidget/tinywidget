@@ -3,9 +3,9 @@
 // Package p4lcd43 runs tinywidget apps on the Waveshare
 // ESP32-P4-WIFI6-Touch-LCD-4.3: an ESP32-P4 with a 480x800 touchscreen.
 //
-// It has not been tried on the board yet. The settings are from Waveshare's
-// own program and schematic, and the driver is the one that runs on the
-// Guition JC4880P443C, which has the same kind of display.
+// The settings are from Waveshare's own program and schematic, and the driver
+// is the one that runs on the Guition JC4880P443C, which has the same kind of
+// display. Flash the board through its "USB TO UART" port.
 //
 // Build with targets/waveshare-p4lcd43.json, from the folder that holds
 // targets.
