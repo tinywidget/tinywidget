@@ -148,6 +148,8 @@ func (c *Canvas) Rune(f *Font, x, y int, r rune, col Color) int {
 type Icon struct {
 	Size int    // an even number of pixels
 	Bits string // 4 bits of coverage per pixel
+
+	Small *Icon // the same for screens with fewer pixels per inch, or nil
 }
 
 // Icon draws an icon with its top left at x, y.

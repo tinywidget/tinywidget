@@ -263,7 +263,7 @@ func (s *screen) connect(ssid, password string, failed func(problem string)) {
 	app := s.App()
 	wait := &tw.AlertDialog{
 		Title: "Connecting", Persistent: true,
-		Content: &tw.Row{Spacing: 24, Children: []tw.Widget{
+		Content: &tw.Row{Spacing: app.Theme().Px(24), Children: []tw.Widget{
 			&tw.CircularProgressIndicator{},
 			&tw.Expanded{Child: &tw.Text{Data: "This can take up to a minute.", Style: tw.BodySmall}},
 		}},
@@ -298,11 +298,12 @@ func (s *screen) passwordPage(ssid string) tw.Widget {
 	}
 	field.OnChanged = func(string) { problem.Set("") }
 	field.OnSubmitted = func(string) { send() }
+	gap := s.App().Theme().Px(24)
 	return &tw.Scaffold{
 		AppBar: &tw.AppBar{Title: ssid},
-		Body: &tw.SingleChildScrollView{Child: &tw.Padding{Padding: tw.All(24), Child: &tw.Column{
+		Body: &tw.SingleChildScrollView{Child: &tw.Padding{Padding: tw.All(gap), Child: &tw.Column{
 			CrossAxisAlignment: tw.CrossAxisStretch,
-			Spacing:            24,
+			Spacing:            gap,
 			Children: []tw.Widget{
 				&tw.Text{Data: "This network needs a password."},
 				field,
@@ -366,9 +367,10 @@ func (s *screen) connectionPage() tw.Widget {
 			s.App().PopTo(s)
 		})
 	}
-	d.Body = &tw.SingleChildScrollView{Child: &tw.Padding{Padding: tw.All(24), Child: &tw.Column{
+	px := s.App().Theme().Px
+	d.Body = &tw.SingleChildScrollView{Child: &tw.Padding{Padding: tw.All(px(24)), Child: &tw.Column{
 		CrossAxisAlignment: tw.CrossAxisStretch,
-		Spacing:            20,
+		Spacing:            px(20),
 		Children: []tw.Widget{
 			line("State", s.state),
 			line("Signal", s.signal),

@@ -190,6 +190,9 @@ A label is `Text`, a text box is `TextField`, as in Flutter.
   keys go to the nearest key.
 - Each layout is one cached layer, so a key press repaints one key.
 - On the desktop, the PC's keyboard works too.
+- As in Flutter, a field says what it is for: `KeyboardType` (text, e-mail,
+  web address or number)
+  and `TextCapitalization` (none, sentences or words).
 - Selection, copy and paste come later.
 
 ## Performance rules
@@ -434,6 +437,10 @@ Agreed on 2026-12-23:
 3. A Material-like look first. Themes can change it.
 4. Its own repository, `~/src/tinywidget`. The playground stays for
    experiments.
+5. Two sets of finished sizes in the theme, `Regular` and `Compact`, instead
+   of a factor that everything is multiplied by. The display picks one, and
+   only the fonts of that one are linked. Numbers in an app stay pixels;
+   `Theme.Px` converts.
 
 ## Sources
 

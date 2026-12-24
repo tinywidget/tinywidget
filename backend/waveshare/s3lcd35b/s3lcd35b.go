@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/backend/internal/axs15231b"
 	"github.com/tinywidget/tinywidget/backend/internal/qspi"
 	"github.com/tinywidget/tinywidget/paint"
@@ -113,6 +114,9 @@ func resetDisplay() error {
 }
 
 func (b *Board) Size() (w, h int) { return width, height }
+
+// Sizes are for the screen's 165 pixels per inch.
+func (b *Board) Sizes() *tw.Sizes { return &tw.Compact }
 
 func (b *Board) Back() []uint16 { return b.back }
 

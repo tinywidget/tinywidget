@@ -36,11 +36,13 @@ func New() tw.Widget {
 		Body: &tw.Column{
 			CrossAxisAlignment: tw.CrossAxisStretch,
 			Children: []tw.Widget{
-				&tw.Container{
-					Color:   paint.Hex(0xE8DEF8),
-					Padding: tw.Symmetric(24, 8),
-					Child:   &tw.Text{Value: p.status, Style: tw.BodySmall, Color: paint.Hex(0x1D192B)},
-				},
+				&tw.Builder{Builder: func(t *tw.Theme) tw.Widget {
+					return &tw.Container{
+						Color:   paint.Hex(0xE8DEF8),
+						Padding: tw.Symmetric(t.Px(24), t.Px(8)),
+						Child:   &tw.Text{Value: p.status, Style: tw.BodySmall, Color: paint.Hex(0x1D192B)},
+					}
+				}},
 				&tw.Expanded{Child: &tw.ListView{
 					ItemCount:   len(elements),
 					ItemBuilder: p.row,
@@ -57,7 +59,6 @@ func (p *page) row(i int, old tw.Widget) tw.Widget {
 		r = &row{p: p}
 		r.symbol.Style = tw.TitleLarge
 		r.button.OnPressed = r.toggle
-		r.LeadingWidth = 48
 		r.Leading, r.Trailing = &r.symbol, &r.button
 	}
 	r.i = i
@@ -65,6 +66,12 @@ func (p *page) row(i int, old tw.Widget) tw.Widget {
 	r.Title, r.Subtitle = elements[i].Name, p.details[i]
 	r.label()
 	return r
+}
+
+// Layout sets the width that lines the names up, for the theme's sizes.
+func (r *row) Layout(c tw.Constraints) tw.Size {
+	r.LeadingWidth = r.Theme().Px(48)
+	return r.ListTile.Layout(c)
 }
 
 func (r *row) label() {

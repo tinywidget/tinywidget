@@ -2,7 +2,6 @@ package tinywidget
 
 import (
 	"github.com/tinywidget/tinywidget/paint"
-	"github.com/tinywidget/tinywidget/paint/fonts"
 )
 
 // ColorScheme names colours by their use, like Flutter's. "On" colours are
@@ -38,27 +37,12 @@ const (
 	textRoles
 )
 
-// Theme is the look of an app. Sizes are in pixels.
+// Theme is the look of an app.
 type Theme struct {
-	Colors       ColorScheme
-	Fonts        [textRoles]*paint.Font
-	AppBarHeight int
-	ButtonHeight int
-	ButtonPad    int // left and right of a button's label
-	TouchSlop    int // how far outside a button a finger still counts
-	DragSlop     int // how far a finger moves before it scrolls instead of taps
-	TileHeight   int // of a ListTile and of a ListView's rows
-	TilePad      int
-	FieldHeight  int // of a TextField
-}
-
-// The sizes of both themes suit about 220 pixels per inch.
-var defaultFonts = [textRoles]*paint.Font{
-	BodyMedium:   fonts.Regular23,
-	BodySmall:    fonts.Regular18,
-	LabelLarge:   fonts.Medium23,
-	TitleLarge:   fonts.Bold30,
-	DisplayLarge: fonts.Regular64,
+	Colors ColorScheme
+	// Sizes that are 0, and fonts that are nil, are the board's. Light and Dark
+	// have none of their own, so they fit every board.
+	Sizes
 }
 
 // Light and Dark use Material 3's default colours.
@@ -75,9 +59,6 @@ var Light = Theme{
 		Dialog: paint.Hex(0xECE6F0), InverseSurface: paint.Hex(0x322F35), OnInverseSurface: paint.Hex(0xF5EFF7),
 		Outline: paint.Hex(0x79747E),
 	},
-	Fonts:        defaultFonts,
-	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
-	DragSlop: 10, TileHeight: 72, TilePad: 20, FieldHeight: 76,
 }
 
 var Dark = Theme{
@@ -93,7 +74,4 @@ var Dark = Theme{
 		Dialog: paint.Hex(0x2B2930), InverseSurface: paint.Hex(0xE6E0E9), OnInverseSurface: paint.Hex(0x322F35),
 		Outline: paint.Hex(0x938F99),
 	},
-	Fonts:        defaultFonts,
-	AppBarHeight: 80, ButtonHeight: 64, ButtonPad: 32, TouchSlop: 24,
-	DragSlop: 10, TileHeight: 72, TilePad: 20, FieldHeight: 76,
 }

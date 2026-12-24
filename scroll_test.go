@@ -150,7 +150,7 @@ func TestScrollViewsPartialPaintMatchesFull(t *testing.T) {
 				}
 			case 3:
 				if rnd.Intn(8) == 0 {
-					r.app.SetTheme([]*tw.Theme{&tw.Light, &tw.Dark}[rnd.Intn(2)])
+					r.app.SetTheme(looks[rnd.Intn(len(looks))])
 				}
 			}
 			y += rnd.Intn(31) - 15

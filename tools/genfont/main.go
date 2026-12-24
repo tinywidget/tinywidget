@@ -30,6 +30,11 @@ func main() {
 		ttf  []byte
 		px   float64
 	}{
+		{"regular14", goregular.TTF, 14},
+		{"regular17", goregular.TTF, 17},
+		{"medium17", gomedium.TTF, 17},
+		{"bold22", gobold.TTF, 22},
+		{"regular48", goregular.TTF, 48},
 		{"regular18", goregular.TTF, 18},
 		{"regular23", goregular.TTF, 23},
 		{"medium23", gomedium.TTF, 23},

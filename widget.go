@@ -105,7 +105,7 @@ func (n *Node) Bounds() paint.Rect { return n.abs }
 func (n *Node) App() *App { return n.app }
 
 // Theme is the app's theme. It is only there once the widget is mounted.
-func (n *Node) Theme() *Theme { return n.app.theme }
+func (n *Node) Theme() *Theme { return &n.app.theme }
 
 // MarkPaint asks for the widget to be redrawn at its present size.
 func (n *Node) MarkPaint() {

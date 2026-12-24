@@ -9,10 +9,14 @@ type Icon struct {
 	Color paint.Color // the theme's OnSurfaceVariant if not set
 }
 
-func (i *Icon) Layout(Constraints) Size { return Size{i.Icon.Size, i.Icon.Size} }
+func (i *Icon) Layout(Constraints) Size {
+	n := i.Theme().Icon(i.Icon).Size
+	return Size{n, n}
+}
 
 func (i *Icon) Paint(c *paint.Canvas) {
-	c.Icon(i.Icon, (i.size.W-i.Icon.Size)/2, (i.size.H-i.Icon.Size)/2, i.Color.Or(i.Theme().Colors.OnSurfaceVariant))
+	icon := i.Theme().Icon(i.Icon)
+	c.Icon(icon, (i.size.W-icon.Size)/2, (i.size.H-icon.Size)/2, i.Color.Or(i.Theme().Colors.OnSurfaceVariant))
 }
 
 // IconButton is an icon to tap.
@@ -39,5 +43,6 @@ func (b *IconButton) Paint(c *paint.Canvas) {
 	} else if b.pressed {
 		c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), b.size.H/2, col.SurfacePressed)
 	}
-	c.Icon(b.Icon, (b.size.W-b.Icon.Size)/2, (b.size.H-b.Icon.Size)/2, front)
+	icon := b.Theme().Icon(b.Icon)
+	c.Icon(icon, (b.size.W-icon.Size)/2, (b.size.H-icon.Size)/2, front)
 }

@@ -32,6 +32,31 @@ func pad(child Widget, e EdgeInsets, c Constraints) Size {
 	return Size{s.W + e.Left + e.Right, s.H + e.Top + e.Bottom}
 }
 
+// Builder makes its child when it gets on a page, because only then the theme
+// is known. Use it for sizes that go with the theme:
+//
+//	&tw.Builder{Builder: func(t *tw.Theme) tw.Widget {
+//		return &tw.Padding{Padding: tw.All(t.Px(24)), Child: list}
+//	}}
+//
+// It makes the child once, not again after SetTheme.
+type Builder struct {
+	Node
+	Builder func(t *Theme) Widget
+
+	child Widget
+}
+
+func (b *Builder) Mount() {
+	if b.child == nil {
+		b.child = b.Builder(b.Theme())
+	}
+}
+
+func (b *Builder) ChildCount() int           { return one(b.child) }
+func (b *Builder) ChildAt(int) Widget        { return b.child }
+func (b *Builder) Layout(c Constraints) Size { return layoutOnly(b.child, c) }
+
 // Align takes all the room it can get and puts its child somewhere in it.
 type Align struct {
 	Node

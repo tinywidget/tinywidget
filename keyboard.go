@@ -25,23 +25,25 @@ const (
 	pageCapitals
 	pageSymbols
 	pageMore
+	pageNumbers // instead of all others
 )
 
-// Together the pages have all of ASCII, since passwords do too.
+// Together the pages before the last one have all of ASCII, since passwords do too.
 var keyPages = [...][4]string{
 	pageLetters:  {"qwertyuiop", "asdfghjkl", "\x01zxcvbnm\x02", "\x03,\x05 .\x06"},
 	pageCapitals: {"QWERTYUIOP", "ASDFGHJKL", "\x01ZXCVBNM\x02", "\x03,\x05 .\x06"},
 	pageSymbols:  {"1234567890", "@#$%&-+()/", "\x04*\"':;!?\x02", "\x03,\x05 .\x06"},
 	pageMore:     {"~`|^=<>{}_", "[]\\€£¥§°•…", "\x04¡¿«»“”©\x02", "\x03,\x05 .\x06"},
+	pageNumbers:  {"123\x02", "456-", "789\x05", ",0.\x06"},
+}
+
+// lastRows replace the last row of the letters.
+var lastRows = [...]string{
+	KeyboardEmail: "\x03@\x05_- .\x06",
+	KeyboardURL:   "\x03/\x05:- .\x06",
 }
 
 const (
-	keyRowH     = 72
-	keyMargin   = 4 // around the rows
-	keyGap      = 3 // on each side of a key
-	keysHeight  = 4*keyRowH + 2*keyMargin
-	bubbleW     = 64
-	bubbleH     = 76
 	slideTime   = 200 * time.Millisecond
 	repeatAfter = 400 * time.Millisecond
 	repeatEvery = 60 * time.Millisecond
@@ -55,10 +57,12 @@ type keyboard struct {
 	img paint.Image
 
 	page    keyPageID
+	kind    KeyboardType
 	keys    []keySpot // of the page
+	sizes   [2]int    // the row height and margin that keys goes by
 	locked  bool      // capitals stay on
-	shifted time.Time
-	stale   bool // the layer shows another page or theme
+	shifted time.Time // the last tap on Shift
+	stale   bool      // the layer shows another page or theme
 
 	up    bool
 	slide time.Duration // how far it has come up, in time
@@ -84,23 +88,69 @@ func (k *keyboard) prepare(a *App) {
 		return
 	}
 	k.app = a
-	w := a.screen.bounds.X1
-	k.img = paint.Image{Pix: a.newLayer(w, keysHeight), W: w, H: keysHeight}
 	k.top = a.screen.bounds.Y1
-	k.stale = true
 	k.keys = make([]keySpot, 0, 40)
+	k.makeLayer()
+	k.paint(paint.Rect{X1: k.img.W, Y1: k.img.H})
+}
+
+func (k *keyboard) makeLayer() {
+	w, h := k.app.screen.bounds.X1, keysHeight(&k.app.theme.Sizes)
+	k.img = paint.Image{Pix: k.app.newLayer(w, h), W: w, H: h}
+	k.stale = true
 	k.arrange()
-	k.paint(paint.Rect{X1: w, Y1: keysHeight})
+}
+
+// keysHeight is how high the keyboard is: its rows and a margin.
+func keysHeight(s *Sizes) int { return 4*s.KeyRowHeight + 2*s.Grid }
+
+// resize makes the keyboard fit a theme with other sizes.
+func (k *keyboard) resize() {
+	if k.app == nil || k.sizes == [2]int{k.app.theme.KeyRowHeight, k.app.theme.Grid} {
+		return
+	}
+	k.release()
+	k.app.screen.mark(k.rect())
+	k.app.freeLayer(k.img.Pix)
+	k.makeLayer()
+	k.top = k.app.screen.bounds.Y1 // where tick moves it from
+	if k.up {
+		k.app.setInset(k.img.H)
+	}
 }
 
 func (k *keyboard) show(up bool) {
 	k.up = up
 	if up {
-		k.setPage(pageLetters)
-		k.app.setInset(keysHeight)
+		if kind := k.app.focus.KeyboardType; kind != k.kind {
+			k.release() // that key may be elsewhere now
+			k.kind, k.stale = kind, true
+			k.arrange()
+		}
+		k.setPage(k.letters())
+		k.app.setInset(k.img.H)
 	} else {
 		k.release()
 		k.app.setInset(0)
+	}
+}
+
+// letters returns the page to start with: the letters that suit the place of
+// the cursor, or the numbers.
+func (k *keyboard) letters() keyPageID {
+	if k.kind == KeyboardNumber {
+		return pageNumbers
+	}
+	if t := k.app.focus; t != nil && t.TextCapitalization.after(t.Controller.text[:t.Controller.cursor]) {
+		return pageCapitals
+	}
+	return pageLetters
+}
+
+// edited is called after the text or the cursor of the field changed.
+func (k *keyboard) edited() {
+	if k.app.focus.TextCapitalization != CapitalizeNone && k.page < pageSymbols && !k.locked {
+		k.setPage(k.letters())
 	}
 }
 
@@ -116,14 +166,17 @@ func (k *keyboard) setPage(p keyPageID) {
 
 // rect is the keyboard's place on the screen.
 func (k *keyboard) rect() paint.Rect {
-	return paint.Rect{Y0: k.top, X1: k.img.W, Y1: k.top + keysHeight}.Intersect(k.app.screen.bounds)
+	return paint.Rect{Y0: k.top, X1: k.img.W, Y1: k.top + k.img.H}.Intersect(k.app.screen.bounds)
 }
 
-// keyWidth is a key's part of the keyboard's width, in percent.
-func keyWidth(r rune) int {
+// keyWidth is a key's part of the keyboard's width, in percent. The space bar
+// gets what the others leave.
+func (k *keyboard) keyWidth(r rune) int {
 	switch {
+	case k.page == pageNumbers:
+		return 25
 	case r == ' ':
-		return 40
+		return 0
 	case r == keyShift, r == keyDelete, r == keyPage, r == keyEnter, r == keyMore:
 		return 15
 	}
@@ -132,18 +185,29 @@ func keyWidth(r rune) int {
 
 // arrange works out where the keys of the present page are.
 func (k *keyboard) arrange() {
+	rowH, margin := k.app.theme.KeyRowHeight, k.app.theme.Grid
+	k.sizes = [2]int{rowH, margin}
 	k.keys = k.keys[:0]
 	for row, keys := range keyPages[k.page] {
+		if row == 3 && k.page < pageSymbols && int(k.kind) < len(lastRows) && lastRows[k.kind] != "" {
+			keys = lastRows[k.kind]
+		}
 		total := 0
 		for _, r := range keys {
-			total += keyWidth(r)
+			total += k.keyWidth(r)
 		}
 		x, col := (100-total)/2, 0
+		if row == 3 {
+			x = 0
+		}
 		for _, r := range keys {
-			w := keyWidth(r)
+			w := k.keyWidth(r)
+			if r == ' ' {
+				w = 100 - total
+			}
 			k.keys = append(k.keys, keySpot{row, col, r, paint.Rect{
 				X0: x * k.img.W / 100, X1: (x + w) * k.img.W / 100,
-				Y0: keyMargin + row*keyRowH, Y1: keyMargin + (row+1)*keyRowH,
+				Y0: margin + row*rowH, Y1: margin + (row+1)*rowH,
 			}})
 			x += w
 			col++
@@ -153,7 +217,7 @@ func (k *keyboard) arrange() {
 
 // find returns the key closest to x, y on the keyboard.
 func (k *keyboard) find(x, y int) (best keySpot) {
-	row := min(max((y-keyMargin)/keyRowH, 0), 3)
+	row := min(max((y-k.sizes[1])/k.sizes[0], 0), 3)
 	far := Inf
 	for _, s := range k.keys {
 		if d := max(s.at.X0-x, x-s.at.X1+1, 0); s.row == row && d < far {
@@ -193,7 +257,7 @@ func (k *keyboard) paint(clip paint.Rect) {
 }
 
 func (k *keyboard) paintKey(c *paint.Canvas, s keySpot) {
-	t := k.app.theme
+	t, gap := &k.app.theme, k.app.theme.KeyGap
 	col := &t.Colors
 	back, front := col.Key, col.OnSurface
 	special := s.r < ' '
@@ -207,8 +271,8 @@ func (k *keyboard) paintKey(c *paint.Canvas, s keySpot) {
 	if pressed {
 		back, front = col.PrimaryPressed, col.OnPrimary
 	}
-	r := paint.Rect{X0: s.at.X0 + keyGap, Y0: s.at.Y0 + keyGap + 1, X1: s.at.X1 - keyGap, Y1: s.at.Y1 - keyGap - 1}
-	c.RRect(r, 8, back)
+	r := paint.Rect{X0: s.at.X0 + gap, Y0: s.at.Y0 + gap + 1, X1: s.at.X1 - gap, Y1: s.at.Y1 - gap - 1}
+	c.RRect(r, 2*t.Grid, back)
 
 	var icon *paint.Icon
 	label := ""
@@ -242,6 +306,7 @@ func (k *keyboard) paintKey(c *paint.Canvas, s keySpot) {
 	}
 	switch {
 	case icon != nil:
+		icon = t.Icon(icon)
 		c.Icon(icon, (r.X0+r.X1-icon.Size)/2, (r.Y0+r.Y1-icon.Size)/2, front)
 	case label != "":
 		f := t.Fonts[BodySmall]
@@ -272,7 +337,7 @@ func (k *keyboard) tick(now time.Time, dt time.Duration) {
 	}
 	// Slow down towards the end: 1 - (1-t)^2.
 	left := float32(slideTime-k.slide) / float32(slideTime)
-	top := k.app.screen.bounds.Y1 - int(float32(keysHeight)*(1-left*left)+0.5)
+	top := k.app.screen.bounds.Y1 - int(float32(k.img.H)*(1-left*left)+0.5)
 	if top == k.top {
 		return
 	}
@@ -305,7 +370,7 @@ func (k *keyboard) draw(c *paint.Canvas, clip paint.Rect) {
 	if b := k.bubble; !b.Intersect(clip).Empty() {
 		c.Clip, c.Origin = clip, paint.Point{}
 		col := &a.theme.Colors
-		c.RRect(b, 12, col.PrimaryPressed)
+		c.RRect(b, 3*a.theme.Grid, col.PrimaryPressed)
 		f := a.theme.Fonts[TitleLarge]
 		c.Rune(f, (b.X0+b.X1-f.RuneWidth(k.key.r))/2, (b.Y0+b.Y1-f.Height())/2, k.key.r, col.OnPrimary)
 	}
@@ -326,9 +391,10 @@ func (k *keyboard) press(s keySpot, down bool) {
 	k.pressed = true
 	k.paint(s.at)
 	if s.r > ' ' {
-		x := (s.at.X0+s.at.X1)/2 - bubbleW/2
-		x = min(max(x, 2), k.img.W-bubbleW-2)
-		k.bubble = paint.XYWH(x, k.top+s.at.Y0-bubbleH, bubbleW, bubbleH)
+		w, h := 16*k.app.theme.Grid, 19*k.app.theme.Grid
+		x := (s.at.X0+s.at.X1)/2 - w/2
+		x = min(max(x, 2), k.img.W-w-2)
+		k.bubble = paint.XYWH(x, k.top+s.at.Y0-h, w, h)
 		k.app.screen.mark(k.bubble)
 	}
 }
@@ -352,7 +418,8 @@ func (k *keyboard) pointer(kind PointerKind, x, y int, now time.Time) {
 		}
 		// When typing fast, the next finger lands before the last one lifts.
 		// The touchscreen then seems to jump. No finger slides that fast.
-		const jump = 48
+		g := k.app.theme.Grid
+		jump := 12 * g
 		if dx, dy := x-k.x, y-k.y; dx*dx+dy*dy > jump*jump {
 			k.lift(now)
 			k.down(x, y, now)
@@ -361,7 +428,7 @@ func (k *keyboard) pointer(kind PointerKind, x, y int, now time.Time) {
 		k.x, k.y = x, y
 		// Stick to a key until the finger is clearly on another.
 		at := k.key.at
-		if x >= at.X0-6 && x < at.X1+6 && y >= at.Y0-10 && y < at.Y1+10 {
+		if x >= at.X0-3*g/2 && x < at.X1+3*g/2 && y >= at.Y0-5*g/2 && y < at.Y1+5*g/2 {
 			return
 		}
 		if s := k.find(x, y); s.r >= ' ' && k.key.r >= ' ' {
@@ -387,22 +454,29 @@ func (k *keyboard) lift(now time.Time) {
 	}
 	r := k.key.r
 	k.press(k.key, false)
+	if r != keyShift {
+		k.shifted = time.Time{}
+	}
 	switch r {
 	case keyShift:
 		// Twice in a row keeps the capitals.
-		switch {
+		switch twice := now.Sub(k.shifted) < repeatAfter; {
+		case k.locked:
+			k.setPage(pageLetters)
+			now = time.Time{} // a third tap doesn't count for the next two
+		case twice:
+			k.setPage(pageCapitals)
+			k.locked, k.stale = true, true
 		case k.page == pageLetters:
 			k.setPage(pageCapitals)
-			k.shifted = now
-		case !k.locked && now.Sub(k.shifted) < repeatAfter:
-			k.locked, k.stale = true, true
 		default:
 			k.setPage(pageLetters)
 		}
+		k.shifted = now
 	case keyDelete:
 	case keyPage:
 		if k.page >= pageSymbols {
-			k.setPage(pageLetters)
+			k.setPage(k.letters())
 		} else {
 			k.setPage(pageSymbols)
 		}
@@ -415,7 +489,7 @@ func (k *keyboard) lift(now time.Time) {
 	default:
 		k.app.Type(string(r))
 		if k.page == pageCapitals && !k.locked {
-			k.setPage(pageLetters)
+			k.setPage(k.letters())
 		}
 	}
 }

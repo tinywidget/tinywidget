@@ -27,7 +27,7 @@ func TestCounter(t *testing.T) {
 		t.Fatalf("drew %d frames without a change, want 1", s.Shown)
 	}
 
-	column := root.(*tw.Scaffold).Body.ChildAt(0)
+	column := root.(*tw.Scaffold).Body.ChildAt(0).ChildAt(0) // in the Builder and the Center
 	number := column.ChildAt(1).(*tw.Text)
 	add := column.ChildAt(2).ChildAt(1)
 	tap := func(w tw.Widget) {

@@ -48,8 +48,14 @@ func (f *form) open(field *tw.TextField) {
 	f.wait(80)
 }
 
-func TestTypeEveryCharacter(t *testing.T) {
+func TestTypeEveryCharacter(t *testing.T)      { typeAll(t, tw.KeyboardText) }
+func TestTypeEveryCharacterEmail(t *testing.T) { typeAll(t, tw.KeyboardEmail) }
+
+func TestTypeEveryCharacterURL(t *testing.T) { typeAll(t, tw.KeyboardURL) }
+
+func typeAll(t *testing.T, kind tw.KeyboardType) {
 	f := startForm(t)
+	f.a.KeyboardType = kind
 	f.tap(100, 60) // on the field, which brings up the keyboard
 	f.wait(30)
 	want := ""
@@ -135,6 +141,129 @@ func TestKeyboardKeys(t *testing.T) {
 	text("")
 }
 
+// The keys go back to normal in a field for something else.
+func TestKeyboardType(t *testing.T) {
+	f := startForm(t)
+	f.a.KeyboardType = tw.KeyboardEmail
+	has := func(keys string, want bool) {
+		t.Helper()
+		for _, r := range keys {
+			if _, _, ok := f.app.FindKey(r); ok != want {
+				t.Errorf("key %q there: %v", r, ok)
+			}
+		}
+	}
+	f.open(f.a)
+	has("@_- .", true)
+	for _, r := range "a_b-c@d.e" {
+		f.key(r)
+	}
+	if got := f.a.Controller.Text(); got != "a_b-c@d.e" {
+		t.Errorf("typed %q", got)
+	}
+	f.b.KeyboardType = tw.KeyboardURL
+	f.open(f.b)
+	has("@_", false)
+	has("/:- .", true)
+	f.b.KeyboardType = tw.KeyboardText
+	f.open(f.a)
+	f.open(f.b)
+	has("@_-/:", false)
+	has(", .", true)
+
+	f.a.KeyboardType, f.a.TextCapitalization = tw.KeyboardNumber, tw.CapitalizeWords
+	f.a.Controller.SetText("")
+	f.open(f.a)
+	has("abAB @", false)
+	for _, r := range "-1234567890.,5" {
+		f.key(r)
+	}
+	f.key(tw.DeleteKey)
+	if got := f.a.Controller.Text(); got != "-1234567890.," {
+		t.Errorf("typed %q", got)
+	}
+	f.key(tw.HideKey)
+	f.wait(30)
+	f.open(f.b)
+	has("ab", true)
+}
+
+func TestCapitalizationRules(t *testing.T) {
+	for _, c := range []struct {
+		before          string
+		sentence, words bool
+	}{
+		{"", true, true}, {"  ", true, true}, {"\"", true, true}, {"a", false, false},
+		{"One", false, false}, {"One ", false, true}, {"One. ", true, true}, {"One.", false, false},
+		{"Really?! ", true, true}, {"Well… ", true, true}, {"Well... ", true, true}, {"(Yes.) ", true, true},
+		{"He said \"", false, true}, {"He said. \"", true, true}, {"don'", false, false},
+		{"e.g. ", false, true}, {"at 3.5. ", true, true}, {"one, ", false, true}, {"Größe ", false, true}, {"¿", true, true},
+	} {
+		if got := tw.CapitalizeSentences.After(c.before); got != c.sentence {
+			t.Errorf("sentences after %q: %v", c.before, got)
+		}
+		if got := tw.CapitalizeWords.After(c.before); got != c.words {
+			t.Errorf("words after %q: %v", c.before, got)
+		}
+		if tw.CapitalizeNone.After(c.before) {
+			t.Errorf("none after %q", c.before)
+		}
+	}
+}
+
+func TestCapitalization(t *testing.T) {
+	f := startForm(t)
+	f.a.TextCapitalization = tw.CapitalizeSentences
+	page := func(letter rune) { // which case is up
+		t.Helper()
+		if _, _, ok := f.app.FindKey(letter); !ok {
+			t.Errorf("after %q there is no key %q", f.a.Controller.Text(), letter)
+		}
+	}
+	f.open(f.a)
+	for _, r := range "Hi there. A" {
+		f.key(r) // fails if the keyboard shows the other case
+	}
+	page('a')
+	f.key(tw.DeleteKey) // the sentence starts here again
+	page('A')
+	f.key(tw.ShiftKey) // against the keyboard's idea
+	f.key('b')
+	page('b')
+	if got := f.a.Controller.Text(); got != "Hi there. b" {
+		t.Errorf("typed %q", got)
+	}
+
+	// Two taps lock the capitals, also where they were on already.
+	f.a.Controller.SetText("")
+	page('A')
+	f.wait(40)
+	f.key(tw.ShiftKey)
+	f.key(tw.ShiftKey)
+	f.key('N')
+	f.key('O')
+	f.key(tw.ShiftKey)
+	page('a')
+
+	// Back from the symbols, and at another place of the cursor.
+	f.a.Controller.SetText("")
+	f.key(tw.PageKey)
+	f.key('1')
+	f.key('.')
+	f.key(' ')
+	f.key(tw.PageKey)
+	page('A')
+	f.app.Press(tw.KeyLeft)
+	page('a')
+
+	// The other field has no capitals.
+	f.a.Controller.SetText("")
+	f.open(f.b)
+	page('a')
+	f.open(f.a)
+	page('A')
+}
+
 func TestFieldStaysVisible(t *testing.T) {
 	f := startForm(t)
 	view := func(b *tw.TextField) (y0, y1 int) {
@@ -218,7 +347,8 @@ func TestKeyboardPartialPaintMatchesFull(t *testing.T) {
 		var fields []*tw.TextField
 		col := &tw.Column{CrossAxisAlignment: tw.CrossAxisStretch, Spacing: 10}
 		for i := range 5 {
-			fields = append(fields, &tw.TextField{Label: "Field", ObscureText: i%2 == 1, Error: problem})
+			fields = append(fields, &tw.TextField{Label: "Field", ObscureText: i%2 == 1, Error: problem,
+				KeyboardType: tw.KeyboardType(i % 4), TextCapitalization: tw.TextCapitalization(i % 3)})
 			col.Children = append(col.Children, fields[i], &tw.Container{Color: paint.Hex(0x80C0FF), Height: 30 + 20*i})
 		}
 		var body tw.Widget = &tw.SingleChildScrollView{Child: col}
@@ -247,7 +377,7 @@ func TestKeyboardPartialPaintMatchesFull(t *testing.T) {
 				problem.Set([]string{"", "Wrong"}[rnd.Intn(2)])
 			case 8:
 				if rnd.Intn(9) == 0 {
-					r.app.SetTheme([]*tw.Theme{&tw.Light, &tw.Dark}[rnd.Intn(2)])
+					r.app.SetTheme(looks[rnd.Intn(len(looks))])
 				}
 			}
 			x, y = x+rnd.Intn(9)-4, y+rnd.Intn(9)-4

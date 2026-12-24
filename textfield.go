@@ -43,10 +43,13 @@ type TextField struct {
 	Node
 	Controller  *TextEditingController // made by the field if nil
 	Label       string
-	ObscureText bool           // for passwords; adds a button to show the text
-	MaxLength   int            // in characters; 0 is no limit
-	Error       *Value[string] // shown below the field unless it is ""
-	OnChanged   func(string)
+	ObscureText bool // for passwords; adds a button to show the text
+	// KeyboardType and TextCapitalization are for the keyboard on the screen.
+	KeyboardType       KeyboardType
+	TextCapitalization TextCapitalization
+	MaxLength          int            // in characters; 0 is no limit
+	Error              *Value[string] // shown below the field unless it is ""
+	OnChanged          func(string)
 	// OnSubmitted is called after the keyboard's Enter key, which puts the
 	// keyboard away. Call Focus in it to keep the keyboard.
 	OnSubmitted func(string)
@@ -61,10 +64,7 @@ type TextField struct {
 	scroll  int       // pixels of the text hidden on the left
 }
 
-const (
-	fieldPad  = 16
-	blinkTime = 530 * time.Millisecond
-)
+const blinkTime = 530 * time.Millisecond
 
 func (t *TextField) ChildCount() int {
 	if t.ObscureText {
@@ -134,14 +134,14 @@ func (t *TextField) Layout(c Constraints) Size {
 	th := t.Theme()
 	size := Size{c.MaxW, th.FieldHeight}
 	if c.MaxW == Inf {
-		size.W = 300
+		size.W = 75 * th.Grid
 	}
 	if t.ObscureText {
 		s := LayoutChild(&t.eye, Constraints{0, size.W, 0, th.FieldHeight})
-		PlaceChild(&t.eye, size.W-s.W-4, (th.FieldHeight-s.H)/2)
+		PlaceChild(&t.eye, size.W-s.W-th.Grid, (th.FieldHeight-s.H)/2)
 	}
 	if t.hasError() {
-		size.H += th.Fonts[BodySmall].Height() + 6
+		size.H += th.Fonts[BodySmall].Height() + 3*th.Grid/2
 	}
 	t.size = c.Constrain(size)
 	t.showCursor()
@@ -150,11 +150,11 @@ func (t *TextField) Layout(c Constraints) Size {
 
 // textArea is where the text goes.
 func (t *TextField) textArea() paint.Rect {
-	f := t.Theme().Fonts[BodyMedium]
-	r := paint.Rect{X0: fieldPad, X1: t.size.W - fieldPad, Y1: t.Theme().FieldHeight - 12}
-	r.Y0 = r.Y1 - f.Height()
+	th := t.Theme()
+	r := paint.Rect{X0: 4 * th.Grid, X1: t.size.W - 4*th.Grid, Y1: th.FieldHeight - 3*th.Grid}
+	r.Y0 = r.Y1 - th.Fonts[BodyMedium].Height()
 	if t.ObscureText {
-		r.X1 -= t.eye.size.W - 8
+		r.X1 -= t.eye.size.W - 2*th.Grid
 	}
 	return r
 }
@@ -186,6 +186,9 @@ func (t *TextField) showCursor() {
 // edited is called after the text or the cursor changed.
 func (t *TextField) edited(changed bool) {
 	t.blinkOn, t.since = true, t.app.last
+	if t.focused {
+		t.app.keyboard.edited()
+	}
 	t.showCursor()
 	t.MarkPaint()
 	if changed && t.OnChanged != nil {
@@ -231,18 +234,18 @@ func (t *TextField) insert(s string) {
 func (t *TextField) Paint(c *paint.Canvas) {
 	th := t.Theme()
 	col := &th.Colors
-	mark, line := col.OnSurfaceVariant, 1
+	grid, mark, line := th.Grid, col.OnSurfaceVariant, 1
 	if t.focused {
-		mark, line = col.Primary, 3
+		mark, line = col.Primary, th.Outline
 	}
 	if t.hasError() {
 		mark = col.Error
-		c.Text(th.Fonts[BodySmall], fieldPad, th.FieldHeight+4, t.Error.Get(), col.Error)
+		c.Text(th.Fonts[BodySmall], 4*grid, th.FieldHeight+grid, t.Error.Get(), col.Error)
 	}
 	// The box has round corners at the top only.
 	h := th.FieldHeight
-	c.RRect(paint.XYWH(0, 0, t.size.W, h), 6, col.SurfaceContainerHighest)
-	c.Fill(paint.Rect{Y0: h - 8, X1: t.size.W, Y1: h}, col.SurfaceContainerHighest)
+	c.RRect(paint.XYWH(0, 0, t.size.W, h), 3*grid/2, col.SurfaceContainerHighest)
+	c.Fill(paint.Rect{Y0: h - 2*grid, X1: t.size.W, Y1: h}, col.SurfaceContainerHighest)
 	c.Fill(paint.Rect{Y0: h - line, X1: t.size.W, Y1: h}, mark)
 
 	text := t.Controller.text
@@ -252,7 +255,7 @@ func (t *TextField) Paint(c *paint.Canvas) {
 		oneLine(c, f, r.X0, (h-f.Height())/2, r.W(), t.Label, col.OnSurfaceVariant)
 		return
 	}
-	oneLine(c, th.Fonts[BodySmall], fieldPad, 8, r.W(), t.Label, mark)
+	oneLine(c, th.Fonts[BodySmall], 4*grid, 2*grid, r.W(), t.Label, mark)
 
 	clip := c.Clip
 	c.Clip = clip.Intersect(paint.Rect{X0: r.X0 - 1, Y0: r.Y0, X1: r.X1, Y1: r.Y1}.Add(c.Origin))

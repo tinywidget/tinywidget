@@ -10,6 +10,8 @@ import (
 // Display is a screen with a hidden framebuffer to draw in.
 type Display interface {
 	Size() (w, h int)
+	// Sizes returns the set that suits the screen, such as &Regular.
+	Sizes() *Sizes
 	// Back returns the hidden framebuffer, RGB565, row after row. A display
 	// with memory of its own can have just one, and always return that.
 	Back() []uint16
@@ -30,7 +32,7 @@ type App struct {
 	display Display
 	blit    Blitter
 	pointer Pointer
-	theme   *Theme
+	theme   Theme // with the sizes filled in
 
 	screen  screen
 	pages   []*page // the last one is on top
@@ -76,11 +78,12 @@ type App struct {
 // NewApp makes an app that shows root on the whole display, in the Light
 // theme. The pointer may be nil.
 func NewApp(d Display, p Pointer, root Widget) *App {
-	a := &App{display: d, pointer: p, theme: &Light, Clock: time.Now}
+	a := &App{display: d, pointer: p, theme: Light, Clock: time.Now}
 	a.blit, _ = d.(Blitter)
 	if a.blit == nil {
 		a.blit = softBlitter{}
 	}
+	a.theme.fill(d.Sizes())
 	w, h := d.Size()
 	a.screen.bounds = paint.Rect{X1: w, Y1: h}
 	a.screen.mark(a.screen.bounds)
@@ -100,12 +103,14 @@ func (a *App) OnScreen(w Widget) paint.Rect {
 	return n.abs
 }
 
-// Theme returns the app's theme.
-func (a *App) Theme() *Theme { return a.theme }
+// Theme returns the app's theme, with all sizes.
+func (a *App) Theme() *Theme { return &a.theme }
 
-// SetTheme changes the look of the whole app.
+// SetTheme changes the look of the whole app. The app copies the theme; call
+// this again after a change to it.
 func (a *App) SetTheme(t *Theme) {
-	a.theme = t
+	a.theme = *t
+	a.theme.fill(a.display.Sizes())
 	for _, p := range a.pages {
 		p.needsLayout, p.stale = true, true
 		relayout(p.root)
@@ -118,6 +123,7 @@ func (a *App) SetTheme(t *Theme) {
 			relayout(s.Child)
 		}
 	}
+	a.keyboard.resize()
 	a.keyboard.stale = true
 	a.screen.mark(a.screen.bounds)
 }

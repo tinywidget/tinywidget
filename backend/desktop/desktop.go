@@ -12,6 +12,8 @@ import (
 
 // Window is the display and the pointer of an app.
 type Window struct {
+	Density *tw.Sizes // tw.Regular if nil; set it before NewApp
+
 	w, h        int
 	front, back []uint16
 	rgba        []byte
@@ -40,7 +42,16 @@ func (win *Window) Run(app *tw.App) error {
 }
 
 func (win *Window) Size() (w, h int) { return win.w, win.h }
-func (win *Window) Back() []uint16   { return win.back }
+
+// Sizes is the set that Density asks for.
+func (win *Window) Sizes() *tw.Sizes {
+	if win.Density == nil {
+		return &tw.Regular
+	}
+	return win.Density
+}
+
+func (win *Window) Back() []uint16 { return win.back }
 
 func (win *Window) Show([]paint.Rect) error {
 	win.front, win.back = win.back, win.front

@@ -78,13 +78,14 @@ func (b *AppBar) ChildAt(i int) Widget {
 }
 
 func (b *AppBar) Layout(c Constraints) Size {
+	grid := b.Theme().Grid
 	size := Size{c.MaxW, b.Theme().AppBarHeight}
 	loose := Constraints{0, size.W, 0, size.H}
 	if b.hasBack() {
 		s := LayoutChild(&b.back, loose)
-		PlaceChild(&b.back, 4, (size.H-s.H)/2)
+		PlaceChild(&b.back, grid, (size.H-s.H)/2)
 	}
-	x := size.W - 8
+	x := size.W - 2*grid
 	for i := len(b.Actions) - 1; i >= 0; i-- {
 		s := LayoutChild(b.Actions[i], loose)
 		x -= s.W
@@ -99,12 +100,12 @@ func (b *AppBar) Paint(c *paint.Canvas) {
 	t := b.Theme()
 	f := t.Fonts[TitleLarge]
 	c.Fill(paint.XYWH(0, 0, b.size.W, b.size.H), t.Colors.SurfaceContainer)
-	x, right := 24, b.size.W-16
+	x, right := 6*t.Grid, b.size.W-4*t.Grid
 	if b.hasBack() {
-		x = b.back.size.W + 12
+		x = b.back.size.W + 3*t.Grid
 	}
 	if len(b.Actions) > 0 {
-		right = b.Actions[0].Base().pos.X - 8
+		right = b.Actions[0].Base().pos.X - 2*t.Grid
 	}
 	oneLine(c, f, x, (b.size.H-f.Height())/2, right-x, b.Title, t.Colors.OnSurface)
 }

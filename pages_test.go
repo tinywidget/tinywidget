@@ -248,7 +248,7 @@ func TestPagesPartialPaintMatchesFull(t *testing.T) {
 				text.Set([]string{"a", "longer", "much longer text for two lines"}[rnd.Intn(3)])
 			case 20:
 				if rnd.Intn(4) == 0 {
-					r.app.SetTheme([]*tw.Theme{&tw.Light, &tw.Dark}[rnd.Intn(2)])
+					r.app.SetTheme(looks[rnd.Intn(len(looks))])
 				}
 			}
 			x, y = x+rnd.Intn(9)-4, y+rnd.Intn(9)-4

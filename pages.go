@@ -323,7 +323,7 @@ func (d *dialogHost) ChildCount() int    { return 1 }
 func (d *dialogHost) ChildAt(int) Widget { return d.Child }
 
 func (d *dialogHost) Layout(c Constraints) Size {
-	const margin = 32
+	margin := 8 * d.Theme().Grid
 	h := c.MaxH - d.app.inset
 	s := LayoutChild(d.Child, Constraints{0, c.MaxW - 2*margin, 0, h - margin})
 	PlaceChild(d.Child, (c.MaxW-s.W)/2, (h-s.H)/2)
@@ -350,12 +350,15 @@ type AlertDialog struct {
 	// Persistent dialogs stay when someone taps next to them.
 	Persistent bool
 
-	body Widget
-	text Text
+	body    Padding
+	column  Column
+	actions actionBar
+	text    Text
 }
 
 func (d *AlertDialog) Mount() {
-	col := &Column{MainAxisSize: MainAxisMin, CrossAxisAlignment: CrossAxisStretch, Spacing: 20}
+	d.column = Column{MainAxisSize: MainAxisMin, CrossAxisAlignment: CrossAxisStretch}
+	col := &d.column
 	if d.Title != "" {
 		col.Children = append(col.Children, &Text{Data: d.Title, Style: TitleLarge})
 	}
@@ -367,22 +370,61 @@ func (d *AlertDialog) Mount() {
 		col.Children = append(col.Children, d.Content)
 	}
 	if len(d.Actions) > 0 {
-		col.Children = append(col.Children, &Row{MainAxisAlignment: MainAxisEnd, Children: d.Actions})
+		col.Children = append(col.Children, &d.actions)
+		d.actions.Children = d.Actions
 	}
-	d.body = &Padding{Padding: All(28), Child: col}
+	d.body = Padding{Child: col}
 }
 
-func (d *AlertDialog) ChildCount() int      { return one(d.body) }
-func (d *AlertDialog) ChildAt(int) Widget   { return d.body }
+func (d *AlertDialog) ChildCount() int      { return 1 }
+func (d *AlertDialog) ChildAt(int) Widget   { return &d.body }
 func (d *AlertDialog) Pointer(PointerEvent) {} // so that taps don't reach the host
 
 func (d *AlertDialog) Layout(c Constraints) Size {
-	d.text.Color = d.Theme().Colors.OnSurfaceVariant
-	return layoutOnly(d.body, c)
+	th := d.Theme()
+	d.text.Color = th.Colors.OnSurfaceVariant
+	d.column.Spacing, d.body.Padding = 5*th.Grid, All(7*th.Grid)
+	return layoutOnly(&d.body, c)
 }
 
 func (d *AlertDialog) Paint(c *paint.Canvas) {
-	c.RRect(paint.XYWH(0, 0, d.size.W, d.size.H), 28, d.Theme().Colors.Dialog)
+	c.RRect(paint.XYWH(0, 0, d.size.W, d.size.H), 7*d.Theme().Grid, d.Theme().Colors.Dialog)
+}
+
+// actionBar puts a dialog's buttons next to each other on the right, or on top
+// of each other if there is no room for that.
+type actionBar struct {
+	Node
+	Children []Widget
+}
+
+func (b *actionBar) ChildCount() int      { return len(b.Children) }
+func (b *actionBar) ChildAt(i int) Widget { return b.Children[i] }
+
+func (b *actionBar) Layout(c Constraints) Size {
+	var row, column Size
+	for _, w := range b.Children {
+		s := LayoutChild(w, Constraints{0, c.MaxW, 0, Inf})
+		row = Size{row.W + s.W, max(row.H, s.H)}
+		column = Size{max(column.W, s.W), column.H + s.H}
+	}
+	size, stacked := row, row.W > c.MaxW
+	if stacked {
+		size = column
+	}
+	size.W = max(size.W, c.MinW)
+	x, y := size.W-row.W, 0
+	for _, w := range b.Children {
+		s := w.Base().size
+		if stacked {
+			PlaceChild(w, size.W-s.W, y)
+			y += s.H
+		} else {
+			PlaceChild(w, x, (row.H-s.H)/2)
+			x += s.W
+		}
+	}
+	return size
 }
 
 // snackBar is a short message at the bottom of the screen.
@@ -415,8 +457,9 @@ func (s *snackBar) tick(a *App, now time.Time) {
 		return
 	}
 	// Stay above the keyboard.
-	bottom := a.screen.bounds.Y1 - a.inset - 16
-	at := paint.Rect{X0: 16, Y0: bottom - 60, X1: a.screen.bounds.X1 - 16, Y1: bottom}
+	g := a.theme.Grid
+	bottom := a.screen.bounds.Y1 - a.inset - 4*g
+	at := paint.Rect{X0: 4 * g, Y0: bottom - 15*g, X1: a.screen.bounds.X1 - 4*g, Y1: bottom}
 	if at != s.at {
 		a.screen.mark(s.at)
 		a.screen.mark(at)
@@ -430,8 +473,8 @@ func (s *snackBar) draw(a *App, clip paint.Rect) {
 	}
 	c := &a.canvas
 	c.Clip, c.Origin = clip, paint.Point{}
-	t := a.theme
-	c.RRect(s.at, 8, t.Colors.InverseSurface)
+	t := &a.theme
+	c.RRect(s.at, 2*t.Grid, t.Colors.InverseSurface)
 	f := t.Fonts[BodySmall]
-	oneLine(c, f, s.at.X0+20, (s.at.Y0+s.at.Y1-f.Height())/2, s.at.W()-40, s.text, t.Colors.OnInverseSurface)
+	oneLine(c, f, s.at.X0+5*t.Grid, (s.at.Y0+s.at.Y1-f.Height())/2, s.at.W()-10*t.Grid, s.text, t.Colors.OnInverseSurface)
 }

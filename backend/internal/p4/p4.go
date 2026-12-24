@@ -10,6 +10,7 @@ import (
 	"time"
 	"unsafe"
 
+	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/backend/internal/dsi"
 	"github.com/tinywidget/tinywidget/backend/internal/gt911"
 	"github.com/tinywidget/tinywidget/backend/internal/ppa"
@@ -115,6 +116,7 @@ func (b *Board) startDisplay() error {
 }
 
 func (b *Board) Size() (w, h int) { return b.w, b.h }
+func (b *Board) Sizes() *tw.Sizes { return &tw.Regular }
 func (b *Board) Back() []uint16   { return b.back }
 
 // Show moves what was drawn from the CPU's caches to the PSRAM, where the

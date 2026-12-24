@@ -115,7 +115,8 @@ func TestImageAndStripPartialPaintMatchesFull(t *testing.T) {
 				r.s.Down, x, y = !r.s.Down, 20+rnd.Intn(180), 20+rnd.Intn(180)
 			case 3:
 				if rnd.Intn(8) == 0 {
-					r.app.SetTheme([]*tw.Theme{&tw.Light, &tw.Dark}[rnd.Intn(2)])
+					r.app.SetTheme(looks[rnd.Intn(len(looks))])
+					r.step() // other sizes can move a button away from the finger
 				}
 			case 4:
 				if rnd.Intn(5) == 0 { // fewer cells

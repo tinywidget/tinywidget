@@ -32,7 +32,7 @@ func (a *App) FindKey(r rune) (x, y int, ok bool) {
 
 const (
 	ShiftKey, DeleteKey, PageKey, MoreKey, HideKey, EnterKey = keyShift, keyDelete, keyPage, keyMore, keyHide, keyEnter
-	KeyboardHeight                                           = keysHeight
+	KeyboardHeight                                           = 4*72 + 2*4 // with Regular
 )
 
 // Listeners is how many are told when v changes.
@@ -46,3 +46,9 @@ func (a *App) Sliding() bool { return a.slide.page != nil }
 
 // Pressed reports whether a finger is holding a button down.
 func (p *press) Pressed() bool { return p.pressed }
+
+// Numbers are all sizes except the fonts and the scale.
+func (s *Sizes) Numbers() [17]*int { return s.numbers() }
+
+// After reports whether a letter typed after s should be a capital.
+func (c TextCapitalization) After(s string) bool { return c.after(s) }

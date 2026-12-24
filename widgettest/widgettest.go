@@ -26,6 +26,7 @@ type Screen struct {
 	W, H        int
 	X, Y        int
 	Down        bool
+	Density     *tw.Sizes    // Regular if nil; set it before Start
 	Shown       int          // frames shown
 	Changed     []paint.Rect // what the app said it changed in the last one
 	front, back []uint16
@@ -47,6 +48,14 @@ func NewScreen(w, h int) *Screen {
 func (s *Screen) Size() (w, h int)              { return s.W, s.H }
 func (s *Screen) Back() []uint16                { return s.back }
 func (s *Screen) Read() (int, int, bool, error) { return s.X, s.Y, s.Down, nil }
+
+// Sizes is the set that Density asks for.
+func (s *Screen) Sizes() *tw.Sizes {
+	if s.Density == nil {
+		return &tw.Regular
+	}
+	return s.Density
+}
 
 // Show swaps the framebuffers.
 func (s *Screen) Show(changed []paint.Rect) error {

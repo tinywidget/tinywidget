@@ -28,7 +28,8 @@ func (b *Checkbox) Unmount() { b.follow(nil, &b.Node, nil) }
 
 func (b *Checkbox) Layout(Constraints) Size {
 	b.Mount() // the value may be another one
-	return Size{64, 64}
+	n := b.Theme().ControlSize
+	return Size{n, n}
 }
 
 func (b *Checkbox) Pointer(e PointerEvent) { b.handle(&b.Node, e, b.toggle) }
@@ -43,18 +44,20 @@ func flip(v *Value[bool], changed func(bool)) {
 }
 
 func (b *Checkbox) Paint(c *paint.Canvas) {
-	col := &b.Theme().Colors
+	th := b.Theme()
+	col := &th.Colors
 	if b.pressed {
 		c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), b.size.H/2, col.SurfacePressed)
 	}
-	const box = 28
+	box := 7 * th.Grid
 	r := paint.XYWH((b.size.W-box)/2, (b.size.H-box)/2, box, box)
 	if b.Value.Get() {
-		c.RRect(r, 4, col.Primary)
-		c.Icon(icons.Check, r.X0-2, r.Y0-2, col.OnPrimary)
+		c.RRect(r, th.Grid, col.Primary)
+		check := th.Icon(icons.Check)
+		c.Icon(check, r.X0-(check.Size-box)/2, r.Y0-(check.Size-box)/2, col.OnPrimary)
 		return
 	}
-	const line = 3
+	line := th.Outline
 	c.Fill(paint.Rect{X0: r.X0, Y0: r.Y0, X1: r.X1, Y1: r.Y0 + line}, col.Outline)
 	c.Fill(paint.Rect{X0: r.X0, Y0: r.Y1 - line, X1: r.X1, Y1: r.Y1}, col.Outline)
 	c.Fill(paint.Rect{X0: r.X0, Y0: r.Y0 + line, X1: r.X0 + line, Y1: r.Y1 - line}, col.Outline)
@@ -81,7 +84,8 @@ func (s *Switch) Unmount() { s.follow(nil, &s.Node, nil) }
 
 func (s *Switch) Layout(Constraints) Size {
 	s.Mount() // the value may be another one
-	return Size{76, 64}
+	th := s.Theme()
+	return Size{19 * th.Grid, th.ControlSize}
 }
 
 func (s *Switch) Pointer(e PointerEvent) { s.handle(&s.Node, e, s.toggle) }
@@ -89,8 +93,9 @@ func (s *Switch) Pointer(e PointerEvent) { s.handle(&s.Node, e, s.toggle) }
 func (s *Switch) toggle() { flip(s.Value, s.OnChanged) }
 
 func (s *Switch) Paint(c *paint.Canvas) {
-	col := &s.Theme().Colors
-	const w, h = 68, 42
+	th := s.Theme()
+	col, line := &th.Colors, th.Outline
+	w, h := 17*th.Grid, th.SwitchHeight
 	r := paint.XYWH((s.size.W-w)/2, (s.size.H-h)/2, w, h)
 	mid := (r.Y0 + r.Y1) / 2
 	knob := func(x, radius int, k paint.Color) {
@@ -98,12 +103,12 @@ func (s *Switch) Paint(c *paint.Canvas) {
 	}
 	if s.Value.Get() {
 		c.RRect(r, h/2, col.Primary)
-		knob(r.X1-h/2, 16, col.OnPrimary)
+		knob(r.X1-h/2, th.KnobOn, col.OnPrimary)
 		return
 	}
 	c.RRect(r, h/2, col.Outline)
-	c.RRect(paint.Rect{X0: r.X0 + 3, Y0: r.Y0 + 3, X1: r.X1 - 3, Y1: r.Y1 - 3}, h/2, col.SurfaceContainerHighest)
-	knob(r.X0+h/2, 11, col.Outline)
+	c.RRect(paint.Rect{X0: r.X0 + line, Y0: r.Y0 + line, X1: r.X1 - line, Y1: r.Y1 - line}, h/2, col.SurfaceContainerHighest)
+	knob(r.X0+h/2, th.KnobOff, col.Outline)
 }
 
 // ticker is a widget that moves by itself. The app calls tick in every round
@@ -125,7 +130,7 @@ func (a *App) dropTicker(t ticker) {
 // going on.
 type CircularProgressIndicator struct {
 	Node
-	Diameter int // 64 if 0
+	Diameter int // the theme's ControlSize if 0
 	step     int
 }
 
@@ -140,7 +145,7 @@ func (p *CircularProgressIndicator) Unmount() { p.app.dropTicker(p) }
 func (p *CircularProgressIndicator) Layout(Constraints) Size {
 	n := p.Diameter
 	if n == 0 {
-		n = 64
+		n = p.Theme().ControlSize
 	}
 	return Size{n, n}
 }
@@ -178,16 +183,16 @@ func (p *LinearProgressIndicator) Unmount() { p.follow(nil, &p.Node, nil) }
 
 func (p *LinearProgressIndicator) Layout(c Constraints) Size {
 	p.Mount() // the value may be another one
-	return Size{fill(c).W, 8}
+	return Size{fill(c).W, 2 * p.Theme().Grid}
 }
 
 func (p *LinearProgressIndicator) Paint(c *paint.Canvas) {
-	col := &p.Theme().Colors
+	col, round := &p.Theme().Colors, p.Theme().Grid
 	r := paint.XYWH(0, 0, p.size.W, p.size.H)
-	c.RRect(r, 4, col.SurfaceContainerHighest)
+	c.RRect(r, round, col.SurfaceContainerHighest)
 	if n := min(max(p.Value.Get(), 0), 100); n > 0 {
-		r.X1 = max(p.size.W*n/100, 8)
-		c.RRect(r, 4, col.Primary)
+		r.X1 = max(p.size.W*n/100, 2*round)
+		c.RRect(r, round, col.Primary)
 	}
 }
 

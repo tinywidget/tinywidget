@@ -107,7 +107,7 @@ func (v *viewport) repaint() {
 
 // reveal scrolls until y0 to y1 of the contents can be seen.
 func (v *viewport) reveal(y0, y1 int) {
-	const margin = 16
+	margin := 4 * v.app.theme.Grid
 	top, h := v.offset, int(v.pos.View)
 	switch {
 	case y1+margin > top+h:
@@ -208,8 +208,6 @@ func (v *viewport) paint(t int, r paint.Rect) {
 	a.Stats.LayerPixels += r.Area()
 }
 
-const barWidth, barGap, barMin = 4, 4, 40
-
 // show copies the visible part of the contents to the screen.
 func (v *viewport) show(c *paint.Canvas) {
 	if v.ring.Pix == nil {
@@ -242,9 +240,10 @@ func (v *viewport) show(c *paint.Canvas) {
 	if total <= h {
 		return
 	}
-	size := max(h*h/total, barMin)
+	g := v.app.theme.Grid // also the bar's width, and the gap beside it
+	size := max(h*h/total, 10*g)
 	y := (h - size) * v.offset / (total - h)
-	y0, y1 := min(max(y, 0), h-8), max(min(y+size, h), 8)
-	x := v.node.size.W - barWidth - barGap
-	c.Fill(paint.Rect{X0: x, Y0: y0, X1: x + barWidth, Y1: y1}, v.app.theme.Colors.ScrollBar)
+	y0, y1 := min(max(y, 0), h-2*g), max(min(y+size, h), 2*g)
+	x := v.node.size.W - 2*g
+	c.Fill(paint.Rect{X0: x, Y0: y0, X1: x + g, Y1: y1}, v.app.theme.Colors.ScrollBar)
 }

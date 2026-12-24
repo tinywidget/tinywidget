@@ -91,12 +91,10 @@ type Card struct {
 	Child   Widget
 }
 
-const cardRadius = 16
-
 func (b *Card) ChildCount() int           { return one(b.Child) }
 func (b *Card) ChildAt(int) Widget        { return b.Child }
 func (b *Card) Layout(c Constraints) Size { return pad(b.Child, b.Padding, c) }
 
 func (b *Card) Paint(c *paint.Canvas) {
-	c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), cardRadius, b.Color.Or(b.Theme().Colors.SurfaceContainer))
+	c.RRect(paint.XYWH(0, 0, b.size.W, b.size.H), 4*b.Theme().Grid, b.Color.Or(b.Theme().Colors.SurfaceContainer))
 }
