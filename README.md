@@ -38,7 +38,50 @@ and what comes next.
 | Waveshare ESP32-S3-Touch-LCD-3.5B | ESP32-S3 | 320x480 | `backend/waveshare/s3lcd35b` | `waveshare-s3lcd35b` | scrolls at about 60 frames a second |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3 | ESP32-P4 | 480x800 | `backend/waveshare/p4lcd43` | `waveshare-p4lcd43` | scrolls at the display's 60 frames a second |
 | Seeed XIAO RP2350 with a 2.25" ST7789P3 | RP2350 | 284x76, no touch | `backend/xiao/tft76x284` | TinyGo's `xiao-rp2350` | sends a whole picture in 9.3 ms |
-| Luckfox Lyra Zero W with an 800x480 Raspberry Pi 7" display | RK3506B | 480x800 | `backend/lyra` | see `tinygo_rk3506`, not published | scrolls at the display's 60 frames a second |
+| Luckfox Lyra Zero W with an 800x480 Raspberry Pi 7" display | RK3506B | 480x800 | `backend/lyra` | see [tinygo_rk3506](https://github.com/tinywidget/tinygo_rk3506) | scrolls at the display's 60 frames a second |
+
+## Made with it
+
+[**TinyWeather**](https://github.com/tinywidget/tinyweather) is a complete weather app: live weather over
+Wi-Fi, painted scenes, a temperature curve, and a search for cities. It runs on the
+Guition board, on the Luckfox Lyra Zero W and on a PC.
+
+<p align="center">
+  <img src="docs/weather-sunny.png" width="30%" alt="TinyWeather on a sunny day, with the next hours and a temperature curve">
+  <img src="docs/weather-thunderstorm.png" width="30%" alt="The same screen in a thunderstorm">
+  <img src="docs/weather-snow.png" width="30%" alt="The same screen in heavy snow">
+</p>
+
+These go with the toolkit:
+
+| Project | What it is |
+| --- | --- |
+| [tinyweather](https://github.com/tinywidget/tinyweather) | the weather app above |
+| [tiny_esp_hosted](https://github.com/tinywidget/tiny_esp_hosted) | Wi-Fi for the Guition board, through its ESP32-C6 |
+| [tinygo_rk3506](https://github.com/tinywidget/tinygo_rk3506) | TinyGo without an operating system on the Luckfox Lyra Zero W: display, touch, 2D engine, USB, flash |
+| [tiny_aic8800](https://github.com/tinywidget/tiny_aic8800) | Wi-Fi for the Lyra Zero W (GPL, version 2) |
+
+## How fast it is
+
+Measured on the boards while a simulated finger scrolls. "Work" is the time to
+draw a frame and get it to the display; at 60 frames a second there are 16.7 ms
+for it.
+
+| Board | What scrolls | Work per frame, mean | Worst |
+| --- | --- | --- | --- |
+| Guition, ESP32-P4 at 360 MHz | `gallery` | 10.3 ms | 13.9 ms |
+| Guition, ESP32-P4 at 180 MHz, the default | `gallery` | 10.6 ms | 15.8 ms |
+| Waveshare 3.5B, ESP32-S3 | 320x400 pixels | 12.5 ms | 32 ms, now and then |
+| Lyra Zero W, RK3506B | TinyWeather's main page | 2.2 ms | about 3.5 ms |
+
+On the P4 nearly 10 ms of that is the copying of the picture, which its DMA does.
+On the Lyra, the chip's 2D engine turns the picture for the display in 1.1 ms.
+Scrolling `gallery` allocates no memory, so the garbage collector doesn't
+interrupt it.
+
+Opening a page or a dialog takes longer, once, before it moves: 48 and 58 ms on
+the Guition board at 180 MHz. [PLAN.md](PLAN.md) has all measurements and how
+they were made.
 
 ## Try the examples
 
