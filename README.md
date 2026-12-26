@@ -52,11 +52,23 @@ Guition board, on the Luckfox Lyra Zero W and on a PC.
   <img src="docs/weather-snow.png" width="30%" alt="The same screen in heavy snow">
 </p>
 
+[**TinyMusic**](https://github.com/tinywidget/tinymusic) is a music player with a small synthesiser, and
+[**tinyutils**](https://github.com/tinywidget/tinyutils) has ten apps behind one launcher, from a calculator to
+Solitaire.
+
+<p align="center">
+  <img src="docs/music-playing.png" width="30%" alt="TinyMusic playing a track">
+  <img src="docs/utils-home.png" width="30%" alt="The launcher of tinyutils with its ten apps">
+  <img src="docs/utils-timer.png" width="30%" alt="The timer of tinyutils">
+</p>
+
 These go with the toolkit:
 
 | Project | What it is |
 | --- | --- |
 | [tinyweather](https://github.com/tinywidget/tinyweather) | the weather app above |
+| [tinymusic](https://github.com/tinywidget/tinymusic) | the music player, with a sound driver for the Guition board |
+| [tinyutils](https://github.com/tinywidget/tinyutils) | the ten small apps, also for the Waveshare 3.5B |
 | [tiny_esp_hosted](https://github.com/tinywidget/tiny_esp_hosted) | Wi-Fi for the Guition board, through its ESP32-C6 |
 | [tinygo_rk3506](https://github.com/tinywidget/tinygo_rk3506) | TinyGo without an operating system on the Luckfox Lyra Zero W: display, touch, 2D engine, USB, flash |
 | [tiny_aic8800](https://github.com/tinywidget/tiny_aic8800) | Wi-Fi for the Lyra Zero W (GPL, version 2) |
