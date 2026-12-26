@@ -31,6 +31,7 @@ type Pointer interface {
 type App struct {
 	display Display
 	blit    Blitter
+	bands   BandDisplay // or nil; then there are no layers
 	pointer Pointer
 	theme   Theme // with the sizes filled in
 
@@ -83,6 +84,7 @@ type App struct {
 func NewApp(d Display, p Pointer, root Widget) *App {
 	a := &App{display: d, pointer: p, theme: Light, Clock: time.Now}
 	a.blit, _ = d.(Blitter)
+	a.bands, _ = d.(BandDisplay)
 	if a.blit == nil {
 		a.blit = softBlitter{}
 	}
@@ -147,6 +149,9 @@ func (a *App) newLayer(w, h int) []uint16 {
 // tryLayer returns memory for w x h pixels, or nil. It reuses old memory if
 // some fits.
 func (a *App) tryLayer(w, h int) []uint16 {
+	if a.bands != nil {
+		return nil
+	}
 	for i, pix := range a.spare {
 		if len(pix) >= w*h {
 			a.spare = append(a.spare[:i], a.spare[i+1:]...)
@@ -251,6 +256,16 @@ func (a *App) Step() (drawn bool, err error) {
 		return false, a.err
 	}
 
+	if a.bands != nil {
+		for _, r := range a.screen.damage.rects() {
+			a.paintBands(r)
+			a.Stats.Pixels += r.Area()
+		}
+		a.Stats.Frames++
+		a.screen.damage = region{}
+		return true, a.err
+	}
+
 	// The hidden framebuffer missed the last frame's changes, so it needs
 	// those as well as the new ones.
 	a.stale.addAll(&a.screen.damage)
@@ -258,9 +273,7 @@ func (a *App) Step() (drawn bool, err error) {
 	a.canvas = paint.NewCanvas(pix, a.screen.bounds.X1, a.screen.bounds.Y1)
 	a.shift = paint.Point{}
 	for _, r := range a.stale.rects() {
-		a.paintPages(a.keyboard.above(r))
-		a.snack.draw(a, r)
-		a.keyboard.draw(&a.canvas, r)
+		a.paintScreen(r)
 		a.Stats.Pixels += r.Area()
 	}
 	a.Stats.Frames++
@@ -272,6 +285,13 @@ func (a *App) Step() (drawn bool, err error) {
 		a.stale = region{}
 	}
 	return true, a.err
+}
+
+// paintScreen paints r of the screen, with everything that can be there.
+func (a *App) paintScreen(r paint.Rect) {
+	a.paintPages(a.keyboard.above(r))
+	a.snack.draw(a, r)
+	a.keyboard.draw(&a.canvas, r)
 }
 
 // paint paints the part of w that is in clip, a rectangle in w's layer.

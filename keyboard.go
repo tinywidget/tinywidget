@@ -100,7 +100,10 @@ func (k *keyboard) prepare(a *App) {
 
 func (k *keyboard) makeLayer() {
 	w, h := k.app.screen.bounds.X1, keysHeight(&k.app.theme.Sizes)
-	k.img = paint.Image{Pix: k.app.newLayer(w, h), W: w, H: h}
+	k.img = paint.Image{W: w, H: h}
+	if k.app.bands == nil {
+		k.img.Pix = k.app.newLayer(w, h)
+	}
 	k.stale = true
 	k.arrange()
 	k.pick = paint.Point{X: w / 2, Y: k.sizes[1] + k.sizes[0]*3/2}
@@ -235,7 +238,7 @@ func (k *keyboard) find(x, y int) (best keySpot) {
 // paint paints the part of the layer that is in clip, and marks it on the
 // screen.
 func (k *keyboard) paint(clip paint.Rect) {
-	if k.img.Pix == nil {
+	if k.img.Pix == nil && k.app.bands == nil {
 		return
 	}
 	if k.stale { // everything is due, so one key is not enough
@@ -243,6 +246,10 @@ func (k *keyboard) paint(clip paint.Rect) {
 		clip = paint.Rect{X1: k.img.W, Y1: k.img.H}
 	}
 	a := k.app
+	if a.bands != nil { // draw does it
+		a.screen.mark(clip.Add(paint.Point{Y: k.top}))
+		return
+	}
 	col := &a.theme.Colors
 	a.canvas = paint.NewCanvas(k.img.Pix, k.img.W, k.img.H)
 	c := &a.canvas
@@ -371,14 +378,16 @@ func (k *keyboard) draw(c *paint.Canvas, clip paint.Rect) {
 		return
 	}
 	a := k.app
-	if r := k.rect().Intersect(clip); !r.Empty() && k.img.Pix != nil {
+	if r := k.rect().Intersect(clip); !r.Empty() && a.bands != nil {
+		k.drawDirect(c, r)
+	} else if !r.Empty() && k.img.Pix != nil {
 		dst := paint.Image{Pix: c.Pix, W: c.W, H: c.H}
 		if err := a.blit.Copy(dst, r.X0, r.Y0, k.img, r.Add(paint.Point{Y: -k.top})); err != nil {
 			a.fail(err)
 		}
 	}
 	if b := k.bubble; !b.Intersect(clip).Empty() {
-		c.Clip, c.Origin = clip, paint.Point{}
+		c.Clip, c.Origin = clip.Add(a.shift), a.shift
 		col := &a.theme.Colors
 		c.RRect(b, 3*a.theme.Grid, col.PrimaryPressed)
 		f := a.theme.Fonts[TitleLarge]

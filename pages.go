@@ -40,6 +40,10 @@ type slide struct {
 func (a *App) Push(w Widget) {
 	a.leavePage()
 	p := a.addPage(w, false)
+	if a.bands != nil { // no layer to slide
+		a.screen.mark(a.screen.bounds)
+		return
+	}
 	a.slide = slide{page: p, x: a.screen.bounds.X1}
 	a.updateShown()
 }
@@ -55,7 +59,7 @@ func (a *App) Pop() {
 	p := a.pages[n]
 	a.pages[n] = nil
 	a.pages = a.pages[:n]
-	if p.modal {
+	if p.modal || a.bands != nil {
 		a.dropPage(p)
 		a.screen.mark(a.screen.bounds)
 	} else {
@@ -239,7 +243,7 @@ func (a *App) renderBelow(p *page, r paint.Rect) {
 // collect turns what changed in the pages into what changes on the screen.
 func (a *App) collect() {
 	for i, p := range a.shown {
-		if p.modal && p.stale {
+		if p.modal && p.stale && a.bands == nil {
 			p.stale = false
 			if p.below.Pix == nil {
 				p.below = a.newImage()
@@ -262,7 +266,7 @@ func (a *App) collect() {
 			default:
 				// Dialogs above it have a picture of it.
 				for _, q := range a.shown[i+1:] {
-					if q.modal && !q.stale {
+					if q.modal && !q.stale && a.bands == nil {
 						a.renderBelow(q, r)
 					}
 				}
@@ -300,9 +304,13 @@ func (a *App) paintPages(clip paint.Rect) {
 func (a *App) paintPage(p *page, clip paint.Rect) {
 	if p.modal && p.below.Pix != nil {
 		a.copyTo(clip, p.below, clip)
+	} else if p.modal && a.bands != nil && !clip.Empty() {
+		a.paintPage(a.pages[p.level-1], clip)
+		a.canvas.Clip, a.canvas.Origin = clip.Add(a.shift), a.shift
+		a.canvas.Shade(clip)
 	} else if o := p.root.Base().opaquer; o == nil || !o.Opaque() {
 		if r := uncovered(p.root, clip, clip); !r.Empty() {
-			a.canvas.Clip, a.canvas.Origin = r, paint.Point{}
+			a.canvas.Clip, a.canvas.Origin = r.Add(a.shift), a.shift
 			a.canvas.Fill(r, p.theme.Colors.Surface)
 		}
 	}
@@ -476,7 +484,7 @@ func (s *snackBar) draw(a *App, clip paint.Rect) {
 		return
 	}
 	c := &a.canvas
-	c.Clip, c.Origin = clip, paint.Point{}
+	c.Clip, c.Origin = clip.Add(a.shift), a.shift
 	t := &a.theme
 	c.RRect(s.at, 2*t.Grid, t.Colors.InverseSurface)
 	f := t.Fonts[BodySmall]

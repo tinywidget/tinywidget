@@ -38,7 +38,7 @@ func (m *Image) Unmount() {
 
 // quick returns p, or a copy of it that is quicker to read.
 func (m *Image) quick(p *paint.Picture) *paint.Picture {
-	if _, soft := m.app.blit.(softBlitter); soft || len(p.Pix) < bigPicture {
+	if _, soft := m.app.blit.(softBlitter); soft || m.app.bands != nil || len(p.Pix) < bigPicture {
 		return p
 	}
 	if unsafe.StringData(m.of) != unsafe.StringData(p.Pix) || len(m.of) != len(p.Pix) {

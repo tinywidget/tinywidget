@@ -75,7 +75,10 @@ func (v *viewport) resize(s Size, tile int) bool {
 	}
 	v.app.freeLayer(v.ring.Pix)
 	h := (need + 1) * tile
-	v.ring = paint.Image{Pix: v.app.newLayer(s.W, h), W: s.W, H: h}
+	v.ring = paint.Image{W: s.W, H: h}
+	if v.app.bands == nil {
+		v.ring.Pix = v.app.newLayer(s.W, h)
+	}
 	v.tile = tile
 	v.slots = make([]int, need)
 	v.fillBlank()
@@ -154,7 +157,7 @@ func (v *viewport) tick(dt float32) {
 
 // prepare gets the tiles ready that this frame shows.
 func (v *viewport) prepare() {
-	if v.ring.Pix == nil || v.node.size.H == 0 {
+	if v.ring.Pix == nil && v.app.bands == nil || v.node.size.H == 0 {
 		return
 	}
 	v.src.arrange()
@@ -207,6 +210,9 @@ func (v *viewport) ensure(t int) (painted bool) {
 
 // paint paints the part of tile t that is in r.
 func (v *viewport) paint(t int, r paint.Rect) {
+	if v.app.bands != nil {
+		return // show does it
+	}
 	r = r.Intersect(paint.Rect{Y0: t * v.tile, X1: v.ring.W, Y1: (t + 1) * v.tile})
 	if r.Empty() {
 		return
@@ -224,6 +230,11 @@ func (v *viewport) paint(t int, r paint.Rect) {
 
 // show copies the visible part of the contents to the screen.
 func (v *viewport) show(c *paint.Canvas) {
+	if v.app.bands != nil {
+		v.showDirect(c)
+		v.scrollBar(c)
+		return
+	}
 	if v.ring.Pix == nil {
 		return
 	}
@@ -248,7 +259,10 @@ func (v *viewport) show(c *paint.Canvas) {
 		}
 		y += n
 	}
+	v.scrollBar(c)
+}
 
+func (v *viewport) scrollBar(c *paint.Canvas) {
 	// The scroll bar gets shorter when pulled past an end.
 	h, total := v.node.size.H, v.bounds.Y1
 	if total <= h {

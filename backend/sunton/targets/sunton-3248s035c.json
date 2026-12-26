@@ -1,0 +1,4 @@
+{
+	"inherits": ["esp32-generic"],
+	"default-stack-size": 16384
+}

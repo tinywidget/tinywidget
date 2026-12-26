@@ -277,7 +277,7 @@ func (l *layer) captureStrips(v *viewport) {
 
 func (s *SingleChildScrollView) capture(v *viewport) {
 	a, w, h := s.app, s.abs.W(), s.abs.H()
-	if v == nil && s.layer.page.modal || w == 0 || h == 0 {
+	if a.bands != nil || v == nil && s.layer.page.modal || w == 0 || h == 0 {
 		return // it is painted the slow way
 	}
 	if s.behind.W != w || s.behind.H != h {

@@ -37,6 +37,7 @@ and what comes next.
 | Guition JC4880P443C | ESP32-P4 | 480x800 | `backend/jc4880` | `jc4880p443` | scrolls at the display's 61 frames a second |
 | Waveshare ESP32-S3-Touch-LCD-3.5B | ESP32-S3 | 320x480 | `backend/waveshare/s3lcd35b` | `waveshare-s3lcd35b` | scrolls at about 60 frames a second |
 | Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3 | ESP32-P4 | 480x800 | `backend/waveshare/p4lcd43` | `waveshare-p4lcd43` | scrolls at the display's 60 frames a second |
+| Sunton ESP32-3248S035C | ESP32, no PSRAM | 320x480 | `backend/sunton/s3248s035c` | `sunton-3248s035c` | scrolls at about 19 frames a second |
 | Seeed XIAO RP2350 with a 2.25" ST7789P3 | RP2350 | 284x76, no touch | `backend/xiao/tft76x284` | TinyGo's `xiao-rp2350` | sends a whole picture in 9.3 ms |
 | Luckfox Lyra Zero W with an 800x480 Raspberry Pi 7" display | RK3506B | 480x800 | `backend/lyra` | see [tinygo_rk3506](https://github.com/tinywidget/tinygo_rk3506) | scrolls at the display's 60 frames a second |
 
@@ -167,9 +168,20 @@ On the Waveshare boards, `gallery` and `form`:
     cd backend/waveshare
     tinygo flash -target=targets/waveshare-s3lcd35b.json -port /dev/ttyACM0 ./s3lcd35b/cmd/gallery
 
-The 3.5B has 165 pixels per inch and the others about 220. So its widgets are
-3/4 as many pixels high, to be about as large to the eye and the finger. See
-Sizes below.
+On the Sunton ESP32-3248S035C, `gallery` and `form`:
+
+    cd backend/sunton
+    tinygo flash -target=targets/sunton-3248s035c.json -port /dev/ttyUSB0 ./s3248s035c/cmd/gallery
+
+Its ESP32 has no room for a whole picture. So the app paints the screen in bands
+of 24 rows and keeps no layers: pages come without sliding in, and scrolling
+paints everything that moves. Any display with a picture memory of its own can
+work this way; see [`BandDisplay`](band.go). `form` has not been run on this
+board yet.
+
+The 3.5B and the Sunton board have 165 pixels per inch and the others about 220.
+So their widgets are 3/4 as many pixels high, to be about as large to the eye
+and the finger. See Sizes below.
 
 ## Your own app
 
