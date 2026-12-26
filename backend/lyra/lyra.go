@@ -22,10 +22,12 @@ type Board struct {
 	// LeftUp says which side of the display is up: its left or its right.
 	LeftUp bool
 
-	// Turning is the time that Show has spent on turning the picture.
-	Turning time.Duration
+	// Turning is the time that Show has spent on turning the picture. In the
+	// part Waiting, the 2D engine did the work and other goroutines could run.
+	Turning, Waiting time.Duration
 
 	d       *display.Display
+	engine  *display.Turner // nil if the CPU has to do it
 	w, h    int
 	pix     []uint16     // what the app draws in, upright
 	missing []paint.Rect // what the display's hidden picture lacks
@@ -39,7 +41,11 @@ func Open() (*Board, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Board{d: d, w: d.H, h: d.W, pix: make([]uint16, d.W*d.H), missing: make([]paint.Rect, 0, 16)}, nil
+	engine, err := display.OpenTurner()
+	if err != nil {
+		println("lyra:", err.Error(), "- the CPU turns the picture")
+	}
+	return &Board{d: d, engine: engine, w: d.H, h: d.W, pix: make([]uint16, d.W*d.H), missing: make([]paint.Rect, 0, 16)}, nil
 }
 
 func (b *Board) Size() (w, h int) { return b.w, b.h }
@@ -81,7 +87,21 @@ func covered(r paint.Rect, by []paint.Rect) bool {
 }
 
 // turn copies r of the app's picture to the display's.
+// It returns when that is done, because the app goes on drawing in its own.
 func (b *Board) turn(to []uint16, r paint.Rect) {
+	if b.engine != nil {
+		err := b.engine.Start(to, b.pix, b.w, b.h, r.X0, r.Y0, r.X1, r.Y1, b.LeftUp)
+		if err == nil {
+			start := time.Now()
+			err = b.engine.Wait()
+			b.Waiting += time.Since(start)
+		}
+		if err == nil {
+			return
+		}
+		println("lyra:", err.Error(), "- the CPU turns the picture from now on")
+		b.engine = nil
+	}
 	display.Turn(to, b.pix, b.w, b.h, r.X0, r.Y0, r.X1, r.Y1, b.LeftUp)
 }
 
