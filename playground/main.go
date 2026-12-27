@@ -3,7 +3,12 @@
 //	go run ./playground -http localhost:8018
 //
 // The folder that it writes has all that is needed. Any web server can serve
-// it, because the compiler runs in the browser.
+// it, because Go's compiler runs in the browser.
+//
+// TinyGo's doesn't. With -http and TinyGo on this computer, the page can also
+// have it build what someone writes, for the browser and for boards. With
+// -firmware, the folder has the examples for all boards, so that a website
+// without TinyGo can flash those.
 package main
 
 import (
@@ -58,13 +63,22 @@ func main() {
 	log.SetFlags(0)
 	out := flag.String("o", "playground/dist", "the folder to write; what a former run left there is replaced")
 	address := flag.String("http", "", "also serve it, such as at localhost:8018")
+	firmware := flag.Bool("firmware", false, "also build the examples for all boards, which takes TinyGo and some minutes")
 	flag.Parse()
-	if err := build(*out); err != nil {
+	t, err := build(*out, *firmware, *address != "")
+	if err != nil {
 		log.Fatal(err)
 	}
 	if *address != "" {
+		mux := http.NewServeMux()
+		mux.Handle("/", http.FileServer(http.Dir(*out)))
+		if t != nil {
+			mux.Handle(buildPath, newServer(t))
+		} else {
+			fmt.Println("Without TinyGo, it can't build for boards.", errNoTinyGo)
+		}
 		fmt.Printf("Open http://%s\n", *address)
-		log.Fatal(http.ListenAndServe(*address, http.FileServer(http.Dir(*out))))
+		log.Fatal(http.ListenAndServe(*address, mux))
 	}
 }
 
@@ -93,19 +107,26 @@ type exampleOnline struct {
 	Files []prepare.File `json:"files"`
 }
 
-func build(out string) error {
+// build writes the website. It returns TinyGo if that is wanted and there.
+func build(out string, firmware, serve bool) (*tinygo, error) {
 	root, err := run("", "go", "list", "-m", "-f", "{{.Dir}}", toolkit)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	dir := strings.TrimSpace(string(root))
 	goRoot, err := run(dir, "go", "env", "GOROOT")
 	if err != nil {
-		return err
+		return nil, err
+	}
+	var tiny *tinygo
+	if firmware || serve {
+		if tiny, err = findTinyGo(dir); err != nil && (firmware || err != errNoTinyGo) {
+			return nil, err
+		}
 	}
 	temp, err := os.MkdirTemp("", "tinywidget-playground")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(temp)
 
@@ -150,13 +171,27 @@ func build(out string) error {
 	}
 	wait.Wait()
 	if err := errors.Join(problems...); err != nil {
-		return err
+		return nil, err
 	}
 	exec, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(goRoot)), "lib", "wasm", "wasm_exec.js"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tools["wasm_exec.js"] = exec
+	online := boardsOnline{Boards: boards}
+	var programs map[string][]byte
+	if tiny != nil {
+		online.TinyGo = tiny.version
+		if serve {
+			online.Server = strings.TrimPrefix(buildPath, "/")
+		}
+		if firmware {
+			if programs, err = tiny.firmware(shown); err != nil {
+				return nil, err
+			}
+			online.Ready = examples
+		}
+	}
 
 	all := sha256.New()
 	names := make([]string, 0, len(tools))
@@ -175,7 +210,7 @@ func build(out string) error {
 
 	// Write all of it.
 	if err := clean(out); err != nil {
-		return err
+		return nil, err
 	}
 	write := func(name string, data []byte) {
 		name = filepath.Join(out, filepath.FromSlash(name))
@@ -188,6 +223,10 @@ func build(out string) error {
 	for i, e := range shown {
 		write("examples/"+e.Name+".bin", apps[i])
 	}
+	for name, data := range programs {
+		write("firmware/"+name, data)
+	}
+	write("boards.json", online.text())
 	text, _ := json.Marshal(m)
 	write("manifest.json", text)
 	text, _ = json.Marshal(shown)
@@ -196,11 +235,18 @@ func build(out string) error {
 	write("words.json", text)
 	licences, lerr := licenceTexts(dir, strings.TrimSpace(string(goRoot)))
 	write("licences.txt", licences)
-	return errors.Join(err, lerr, fs.WalkDir(site, "site", func(path string, d fs.DirEntry, err error) error {
+	return tiny, errors.Join(err, lerr, fs.WalkDir(site, "site", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 		data, err := site.ReadFile(path)
+		if path == "site/run.html" && tiny != nil {
+			page, err := tiny.frame(data)
+			if err != nil {
+				return err
+			}
+			write("run-tinygo.html", page)
+		}
 		// The frame for the apps may load nothing, so it has this inside.
 		data = bytes.Replace(data, []byte("/* wasm_exec.js */"), exec, 1)
 		write(strings.TrimPrefix(path, "site/"), data)
@@ -396,7 +442,9 @@ func licenceTexts(dir, goRoot string) ([]byte, error) {
 		{"Go, its compiler, its linker and its packages (BSD 3-clause)", filepath.Join(goRoot, "LICENSE")},
 		{"The Go fonts, from Bigelow & Holmes (BSD 3-clause)", filepath.Join(dir, "licenses", "go-fonts.txt")},
 		{"The editor: CodeMirror and Lezer (MIT)", filepath.Join(dir, "licenses", "codemirror.txt")},
-		{"TinyWidget, and Google's Material Icons (Apache License 2.0)", filepath.Join(dir, "LICENSE")},
+		{"The flash tool: pako and atob-lite (MIT)", filepath.Join(dir, "licenses", "esptool.txt")},
+		{"TinyGo, which is in programs for boards (BSD 3-clause)", filepath.Join(dir, "licenses", "tinygo.txt")},
+		{"TinyWidget, Google's Material Icons, and Espressif's esptool-js (Apache License 2.0)", filepath.Join(dir, "LICENSE")},
 	} {
 		text, err := os.ReadFile(part.file)
 		problems = errors.Join(problems, err)

@@ -17,14 +17,19 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # TinyGo builds the examples for the boards.
+      - run: |
+          curl -fsSL -o /tmp/tinygo.deb https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo_0.45.0_amd64.deb
+          echo "f34269122b1dc0982f80d6a95483cffeecdb661f49e81b4307729dd7a33e96ce  /tmp/tinygo.deb" | sha256sum --check
+          sudo dpkg -i /tmp/tinygo.deb
       - run: go test ./...
-      - run: go run ./playground -o dist
+      - run: go run ./playground -firmware -o dist
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

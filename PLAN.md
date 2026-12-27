@@ -491,7 +491,7 @@ Something like DartPad: write an app in the browser and use it at once.
 | 2 | `cmd/pad`: the page follows the files of an editor on the same PC | done |
 | 3 | a website with an editor, problems by line, examples, links to share | done |
 | 4 | completion, formatting, download as a project, "does it fit the board?" | formatting and completion of the toolkit are done |
-| 5 | flash a board, through a small helper on the PC | |
+| 5 | flash a board: examples from the website, own code with TinyGo on the PC | written; not yet tried on a real board |
 
 The website needs no server that compiles, because Go's own compiler and linker
 run in the browser as WebAssembly. In Chromium on the PC, 2026-12-23: 19.7 MB to
@@ -503,6 +503,14 @@ made of the packages that can be imported, the examples, and `playground/site`.
 `playground/editor` is only needed to change the editor, which is CodeMirror
 (`npm ci && npm run build`; `npm test` needs a finished `playground/dist`). All of it belongs to one version of Go, so it has to be
 made again for a new one.
+
+Flashing: `playground/boards.go` lists the boards and builds for them with TinyGo,
+which can't run in the browser. `playground/server.go` does that for the person
+at the computer (`-http`); the public website has no server and gets the examples
+ready made (`-firmware`). `playground/site/flash.js` writes with esptool-js at
+115200 baud, since changing the speed reopens the port and may reset the board.
+Like TinyGo's own tool, it puts the size of the flash in the header first; this
+is in `image.js`, because esptool-js 0.8.0 gets the hash wrong then.
 
 Completion uses `words.json`, which `playground/words.go` makes from the toolkit's
 source: names, comments, fields, and what fits each type. `editor/complete.js` finds

@@ -46,8 +46,17 @@ const Web = "github.com/tinywidget/tinywidget/backend/web"
 // MainFile is the name of the file that Make adds.
 const MainFile = "playground_main.go"
 
+// Wrapper is the program around a package with a function New.
+type Wrapper struct {
+	Main    string   // the text of a file with the function main
+	Imports []string // what that file imports
+	// OnlyNew is for wrappers that nothing works without, such as those that
+	// start a board. A function main is a problem then.
+	OnlyNew bool
+}
+
 // The names are long so that nothing in the app has the same.
-const mainFile = `package main
+var webWrapper = Wrapper{Imports: []string{Web}, Main: `package main
 
 import playgroundWeb "` + Web + `"
 
@@ -56,12 +65,15 @@ func main() {
 		panic(err)
 	}
 }
-`
+`}
 
 // Make turns a package with a function New, like the examples, into a program.
 // A package with a function main stays what it is. All lines stay where they
 // are.
-func Make(files []File) (p Program) {
+func Make(files []File) Program { return MakeFor(files, webWrapper) }
+
+// MakeFor is Make with another program around the package.
+func MakeFor(files []File, w Wrapper) (p Program) {
 	set := token.NewFileSet()
 	var hasMain, hasNew bool
 	var name string
@@ -88,7 +100,12 @@ func Make(files []File) (p Program) {
 		}
 		for _, d := range tree.Decls {
 			if d, ok := d.(*ast.FuncDecl); ok && d.Recv == nil {
-				hasMain = hasMain || d.Name.Name == "main"
+				if d.Name.Name == "main" {
+					hasMain = true
+					if w.OnlyNew {
+						p.Problems = append(p.Problems, at(d.Name.Pos(), "for a board, write a function New() tw.Widget instead of main"))
+					}
+				}
 				if d.Name.Name == "New" {
 					hasNew = true
 					if in := d.Type.Params; in.NumFields() > 0 && !variadic(in) {
@@ -114,8 +131,10 @@ func Make(files []File) (p Program) {
 			}
 			p.Problems = append(p.Problems, Problem{first, 1, 1, "write a function New() tw.Widget that returns the app"})
 		}
-		p.Files = append(p.Files, File{MainFile, mainFile})
-		p.Imports = append(p.Imports, Import{Path: Web, File: MainFile, Line: 3, Col: 1})
+		p.Files = append(p.Files, File{MainFile, w.Main})
+		for _, path := range w.Imports {
+			p.Imports = append(p.Imports, Import{Path: path, File: MainFile, Line: 3, Col: 1})
+		}
 	}
 	if len(p.Problems) > 0 {
 		p.Files, p.Imports = nil, nil

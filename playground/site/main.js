@@ -1,4 +1,5 @@
 import { Editor } from "./editor.js";
+import { canFlash, flash, listen } from "./flash.js";
 
 const $ = (id) => document.getElementById(id);
 const store = { // localStorage may be forbidden
@@ -52,6 +53,7 @@ function say(text, bad) {
 // ---- The app on the right
 
 let frame, wasm;
+let glue = "run.html"; // the frame that goes with the compiler of wasm
 
 const screenOf = () => {
   const [, width, height, compact] = $("screen").value.match(/(\d+)x(\d+)(c?)/);
@@ -68,7 +70,7 @@ function start() {
   frame.setAttribute("sandbox", "allow-scripts");
   frame.style.setProperty("--w", settings.width);
   frame.style.setProperty("--h", settings.height);
-  frame.src = "run.html";
+  frame.src = glue;
   $("hint").hidden = true;
   $("stage").append(frame);
 }
@@ -104,11 +106,14 @@ addEventListener("message", ({ source, data }) => {
 });
 
 function print(text) {
-  const box = $("printed");
-  box.hidden = false;
+  $("printed").hidden = false;
+  printTo($("printed"), $("printed"), text);
+}
+
+function printTo(box, scroller, text) {
   box.append(text.slice(0, 10000) + "\n");
   while (box.childNodes.length > 500) box.firstChild.remove();
-  box.scrollTop = box.scrollHeight;
+  scroller.scrollTop = scroller.scrollHeight;
 }
 
 // ---- The code on the left
@@ -121,6 +126,7 @@ const editor = new Editor($("editor"), () => {
     history.replaceState(null, "", location.pathname + location.search);
   }
   changed = true;
+  boardChosen();
   save();
 }, { "Mod-Enter": run, "Mod-s": format });
 
@@ -138,6 +144,7 @@ addEventListener("pagehide", saveNow);
 function openFiles(files) {
   editor.open(files);
   changed = false;
+  boardChosen();
   showProblems([]);
   tabs();
 }
@@ -182,17 +189,142 @@ async function run() {
   busy = true;
   $("run").disabled = true;
   const now = opened;
-  say("Compiling…");
-  const answer = await ask("build", editor.read());
+  const tiny = withTinyGo();
+  say(tiny ? "TinyGo is compiling…" : "Compiling…");
+  const answer = await (tiny ? build("", editor.read()) : ask("build", editor.read()));
   busy = false;
   $("run").disabled = false;
   if (now !== opened) return;
-  if (answer.failed) return say(answer.failed, true);
-  showProblems(answer.problems ?? []);
-  if (answer.problems) return say(answer.problems.length === 1 ? "1 problem" : answer.problems.length + " problems", true);
+  if (failed(answer)) return;
   wasm = answer.wasm;
+  glue = tiny ? "run-tinygo.html" : "run.html";
   start();
-  say(`Built in ${(answer.took / 1000).toFixed(1)} s`);
+  say(`Built with ${tiny ? "TinyGo" : "Go"} in ${(answer.took / 1000).toFixed(1)} s`);
+}
+
+// failed shows what went wrong with a build, if anything did.
+function failed(answer) {
+  if (answer.failed) return say(answer.failed, true), true;
+  showProblems(answer.problems ?? []);
+  if (!answer.problems) return false;
+  say(answer.problems.length === 1 ? "1 problem" : answer.problems.length + " problems", true);
+  return true;
+}
+
+// ---- TinyGo and boards
+
+let made = { boards: [], ready: [] }; // boards.json
+
+const withTinyGo = () => !!made.server && $("compiler").value === "tinygo";
+
+// build has the server build the files, for the browser if board is "".
+async function build(board, files) {
+  const start = performance.now();
+  try {
+    const answer = await fetch(made.server, { method: "POST", body: JSON.stringify({ board, files }), headers: { "Content-Type": "application/json" } });
+    if (answer.status === 422) return await answer.json();
+    if (!answer.ok) return { failed: (await answer.text()).trim() || "The server failed: " + answer.status };
+    return { wasm: await answer.arrayBuffer(), took: performance.now() - start };
+  } catch {
+    return { failed: "The playground's server doesn't answer. Is it still running?" };
+  }
+}
+
+const boardNow = () => made.boards.find((b) => b.name === $("board").value);
+
+// ready reports whether there is a program for boards of what is open.
+const ready = () => !!made.server || !changed && made.ready.includes(example);
+
+// boardChosen shows what can be done for the board, and what can't.
+function boardChosen() {
+  const b = boardNow(), can = !!b && !busy && ready();
+  $("flash").hidden = b?.format === "uf2";
+  $("flash").disabled = !can || !canFlash;
+  $("flash").title = canFlash ? b?.hint ?? "" : "This browser can't reach boards. Chrome and Edge on a computer can.";
+  $("download").disabled = !can;
+  $("download").title = "The program as a file, for any flash tool";
+  // Without the server these don't build what is in the editor.
+  $("flash").textContent = made.server ? "Build and flash" : "Flash prebuilt example";
+  $("download").textContent = made.server ? "Build and download" : "Download prebuilt example";
+
+  // A website without TinyGo says so before someone tries.
+  if (made.server || !made.ready.length) return;
+  $("note").hidden = false;
+  $("note").className = ready() ? "" : "stop";
+  $("undo").hidden = ready() || !example;
+  $("note-text").textContent = !ready()
+    ? "Your own code runs in the preview only. This website can't build it for a board, just flash the examples as they are."
+    : "This is a demo. Change the code and run it in the preview, which uses Go. Boards get the unchanged examples, built with TinyGo beforehand."
+      + (canFlash ? "" : " This browser can't flash them, but Chrome and Edge on a computer can. Or download the file.");
+}
+
+// programFor returns the program for a board, as a build does.
+async function programFor(b) {
+  if (made.server) {
+    say(`TinyGo is compiling for the ${b.title}…`);
+    return build(b.name, editor.read());
+  }
+  say("Downloading…");
+  try {
+    const answer = await fetch(`firmware/${b.name}/${example}.bin`);
+    if (!answer.ok) throw new Error(answer.status);
+    return { wasm: await new Response(answer.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer() };
+  } catch (e) {
+    return { failed: "The download failed: " + e.message };
+  }
+}
+
+let stopListening;
+
+// deliver puts the program on the board, or saves it as a file.
+async function deliver(asFile) {
+  const b = boardNow();
+  if (busy || !b || !ready()) return;
+  let port;
+  if (!asFile) {
+    try { // first of all, as browsers only allow it right after a click
+      port = await navigator.serial.requestPort();
+    } catch (e) {
+      return e.name === "NotFoundError" ? undefined : say(e.message, true);
+    }
+  }
+  busy = true;
+  $("run").disabled = $("board").disabled = true;
+  boardChosen();
+  try {
+    await quiet();
+    const now = opened;
+    const answer = await programFor(b);
+    if (now !== opened) return say("");
+    if (failed(answer)) return;
+    if (!port) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([answer.wasm], { type: "application/octet-stream" }));
+      link.download = `${example || "app"}-${b.name}.${b.format}`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      return say(b.format === "uf2" ? b.hint : `Saved. To flash it yourself: esptool write-flash 0x${b.offset.toString(16)} ${link.download}`);
+    }
+    await flash(port, b, new Uint8Array(answer.wasm), say);
+    say(`It is on the ${b.title}`);
+    $("serial").hidden = false;
+    stopListening = listen(port, (line) => printTo($("heard"), $("serial"), line));
+  } catch (e) {
+    say(e.message, true);
+  } finally {
+    busy = false;
+    $("run").disabled = $("board").disabled = false;
+    boardChosen();
+  }
+}
+
+// quiet lets go of the board.
+async function quiet() {
+  const stop = stopListening;
+  stopListening = undefined;
+  $("serial").hidden = true;
+  $("heard").replaceChildren();
+  await stop?.();
 }
 
 async function format() {
@@ -268,6 +400,7 @@ async function openExample(name) {
     const bytes = await new Response(answer.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
     if (now !== opened || busy || wasm) return; // they were faster
     wasm = bytes;
+    glue = "run.html";
     start();
   } catch {
     if (now === opened) hint("Press Run to start it.");
@@ -308,6 +441,24 @@ addEventListener("hashchange", () => {
 });
 
 $("run").onclick = run;
+$("flash").onclick = () => deliver(false);
+$("download").onclick = () => deliver(true);
+$("undo").onclick = () => {
+  if (!confirm("This throws your changes away. Go on?")) return;
+  store.set("code", null);
+  openExample(example);
+};
+$("unlisten").onclick = quiet;
+$("board").onchange = () => {
+  store.set("board", $("board").value || null);
+  boardChosen();
+  const screen = boardNow()?.screen; // show the app as it will be there
+  if (screen && screen !== $("screen").value) {
+    $("screen").value = screen;
+    $("screen").onchange();
+  }
+};
+$("compiler").onchange = () => store.set("compiler", $("compiler").value);
 $("format").onclick = format;
 $("restart").onclick = start;
 $("screen").onchange = () => { store.set("screen", $("screen").value); start(); };
@@ -327,6 +478,20 @@ try {
 } catch {
   say("The website isn't complete", true);
 }
+try {
+  made = await (await fetch("boards.json")).json();
+} catch {} // then there is no flashing
+if (made.server || made.ready.length) {
+  $("board").append(...made.boards.map((b) => new Option(b.title, b.name)));
+  $("board").value = store.get("board") ?? "";
+  if (!boardNow()) $("board").value = "";
+  boardChosen();
+  $("flashing").hidden = false;
+}
+if (made.server) {
+  $("compilers").hidden = false;
+  if (store.get("compiler") === "go") $("compiler").value = "go";
+}
 // Without the words, only completion is missing.
 fetch("words.json").then((r) => r.json()).then((words) => { editor.words = words; }).catch(() => {});
 $("example").append(...examples.map((e) => new Option(e.name[0].toUpperCase() + e.name.slice(1), e.name)));
@@ -344,6 +509,7 @@ if (!(location.hash && await openLink())) {
     choose(examples.some((e) => e.name === draft.example) ? draft.example : "");
     openFiles(draft.files);
     changed = true;
+    boardChosen();
     hint("This is your code from the last time. Press Run to start it.");
   } else if (examples.length) {
     await openExample(examples[0].name);

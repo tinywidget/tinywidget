@@ -13,14 +13,28 @@
   <button id="run" class="main" title="Ctrl+Enter">Run</button>
   <button id="format" title="gofmt, Ctrl+S">Format</button>
   <button id="share">Share</button>
+  <span id="flashing" hidden>
+    <label>Board <select id="board"><option value="">Choose…</option></select></label>
+    <button id="flash" disabled>Flash prebuilt example</button>
+    <button id="download" disabled>Download prebuilt example</button>
+  </span>
   <span id="status" role="status"></span>
 </header>
+<aside id="note" aria-live="polite" hidden>
+  <span id="note-text"></span>
+  <button id="undo" hidden>Back to the example</button>
+  <a href="https://github.com/tinywidget/tinywidget#your-own-code-on-a-board" target="_blank" rel="noopener">Flash your own code from your computer</a>
+</aside>
 <main>
   <div id="left">
     <nav id="files" aria-label="Files"></nav>
     <div id="editor"></div>
     <section id="problems" aria-label="Problems" hidden></section>
     <section id="printed" aria-label="Printed" hidden></section>
+    <section id="serial" aria-label="Printed by the board" hidden>
+      <div><b>From the board</b> <button id="unlisten">Close</button></div>
+      <div id="heard"></div>
+    </section>
   </div>
   <div id="right">
     <div id="settings">
@@ -28,6 +42,10 @@
         <option value="480x800">480 × 800</option>
         <option value="320x480c">320 × 480, compact</option>
         <option value="800x480">800 × 480, on its side</option>
+      </select></label>
+      <label id="compilers" hidden>Compiler <select id="compiler">
+        <option value="tinygo">TinyGo, as on boards</option>
+        <option value="go">Go, faster</option>
       </select></label>
       <label><input type="checkbox" id="dark"> Dark theme</label>
       <button id="restart">Restart</button>

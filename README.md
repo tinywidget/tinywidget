@@ -147,10 +147,39 @@ any web server can show the site. To run it on your computer:
 While you type, the editor completes widgets, their fields and the values that
 fit; Ctrl+Space asks for the list. Hover over a name to read what it is for.
 
+Choose a board and click **Flash prebuilt example** to put the open example on
+it, straight from the browser. This takes Chrome or Edge on a computer.
+**Download prebuilt example** saves the same program as a file, in any browser:
+for `esptool`, or for the XIAO to copy to the board.
+
+The website is a demo and has no server, so it has limits:
+
+- Code that you change runs in the preview only. Boards get the examples as they
+  are, which TinyGo built beforehand.
+- The preview is compiled with Go. TinyGo may not accept everything that Go does,
+  and a board is slower and has less memory.
+
 The examples start at once. The first change downloads about 20 MB, once; after
 that a program takes about a second to build. Code can be shared as a link, and
 runs in a sandbox. Apps can import the toolkit and the usual packages for
 calculating and text, but not files or the network.
+
+#### Your own code on a board
+
+The website compiles with Go, because TinyGo doesn't run in a browser. With
+[TinyGo](https://tinygo.org/getting-started/install/) on your computer, the
+playground that you run there uses it:
+
+    go run ./playground -http localhost:8018
+
+The buttons are then **Build and flash** and **Build and download**, and use what
+you wrote. After flashing, the page shows what the board prints. **Run** uses TinyGo too, so what works there compiles for the board
+as well. It takes some 10 seconds; under Compiler you can go back to Go, which
+takes one. Only pages from your own computer can use this.
+
+The page looks at the chip first and writes nothing if it isn't the board's. It
+can't tell two boards with the same chip apart. If a board doesn't answer, close
+other programs that use its port, or hold BOOT, tap RST and let go of BOOT.
 
 ### On a board
 
