@@ -365,6 +365,8 @@ The device needs 5 V, and the driver can't switch that on:
 - **Luckfox Lyra Zero W:** the USB host port has power. The Wi-Fi chip is on the same
   hub, and its driver, `tiny_aic8800`, needs the port at high speed, so an app has
   either USB input or Wi-Fi.
+  `backend/lyra/camera` shows the live picture of a USB webcam instead, 640x480 at
+  30 pictures a second. While it runs, USB input and Wi-Fi don't work.
 
 The first two have USB-C ports that present themselves as a device, not as a computer. A
 hub with a USB-C plug may therefore stay off, and the one that was tried did on both.

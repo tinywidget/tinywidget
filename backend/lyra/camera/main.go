@@ -1,0 +1,202 @@
+//go:build rk3506
+
+// camera shows the picture of a USB camera on the Luckfox Lyra Zero W. From
+// the tinygo_rk3506 repository:
+//
+//	tools/build.sh rk3506 ../tinywidget/backend/lyra/camera
+//	go run ./cmd/run build/camera-rk3506.elf
+package main
+
+import (
+	"errors"
+	"image"
+	"strconv"
+	"time"
+
+	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/backend/lyra"
+	"github.com/tinywidget/tinywidget/paint"
+
+	"tinygo_rk3506/camera"
+	"tinygo_rk3506/camera/jpeg"
+	"tinygo_rk3506/usb"
+)
+
+// view shows a picture that changes all the time.
+type view struct {
+	tw.Node
+	w, h  int
+	shown []uint16
+}
+
+func (v *view) Layout(c tw.Constraints) tw.Size { return tw.Size{W: v.w, H: v.h} }
+func (v *view) Opaque() bool                    { return true }
+
+func (v *view) Paint(c *paint.Canvas) {
+	r := paint.XYWH(0, 0, v.w, v.h).Add(c.Origin).Intersect(c.Clip)
+	for y := r.Y0; y < r.Y1; y++ {
+		from := (y-c.Origin.Y)*v.w - c.Origin.X
+		copy(c.Pix[y*c.W+r.X0:y*c.W+r.X1], v.shown[from+r.X0:from+r.X1])
+	}
+}
+
+type page struct {
+	tw.Scaffold
+	view   *view
+	spare  []uint16      // the next picture is made here
+	busy   chan struct{} // has an element while the app takes the picture over
+	status *tw.Value[string]
+	bright *tw.Value[bool]
+}
+
+func newPage() *page {
+	const w, h = 480, 360
+	p := &page{view: &view{w: w, h: h, shown: make([]uint16, w*h)}, spare: make([]uint16, w*h),
+		busy: make(chan struct{}, 1), status: tw.NewValue("Looking for a camera"), bright: tw.NewValue(false)}
+	p.AppBar = &tw.AppBar{Title: "Camera"}
+	p.Body = &tw.Column{Children: []tw.Widget{
+		p.view,
+		&tw.Padding{Padding: tw.All(24), Child: &tw.Column{Spacing: 20, CrossAxisAlignment: tw.CrossAxisStretch, Children: []tw.Widget{
+			&tw.Text{Value: p.status},
+			&tw.ListTile{Title: "Brighter in the dark", Subtitle: "With fewer pictures a second", Trailing: &tw.Switch{Value: p.bright}},
+		}}},
+	}}
+	return p
+}
+
+func (p *page) Mount() { go p.run(p.App()) }
+
+func (p *page) say(app *tw.App, s string) { app.Post(func() { p.status.Set(s) }) }
+
+func (p *page) run(app *tw.App) {
+	h, err := usb.Open()
+	for err == nil {
+		err = p.show(app, h)
+		println("camera:", err.Error())
+		p.say(app, err.Error())
+		time.Sleep(time.Second)
+		err = nil
+	}
+	p.say(app, err.Error())
+}
+
+func (p *page) show(app *tw.App, h *usb.Host) error {
+	c, err := camera.Find(h)
+	if err != nil {
+		return err
+	}
+	var size camera.Size
+	for _, s := range c.Sizes {
+		if s.W == 640 && s.H == 480 {
+			size = s
+		}
+	}
+	if size.W == 0 {
+		return errors.New("camera: it has no 640x480")
+	}
+	bright := p.bright.Get()
+	c.KeepRate(!bright) // not all can
+	if err := c.Start(size); err != nil {
+		return err
+	}
+	defer c.Stop()
+	since, shown := time.Now(), 0
+	var decoder jpeg.Decoder
+	from := &reader{c: c}
+	for p.bright.Get() == bright {
+		file, err := c.Next(2 * time.Second)
+		if err != nil {
+			return err
+		}
+		from.b = file
+		img, err := decoder.Decode(from)
+		if err != nil {
+			println("camera:", err.Error())
+			continue
+		}
+		p.busy <- struct{}{} // until the app has taken the last one
+		if err := p.convert(img, c.Poll); err != nil {
+			return err
+		}
+		app.Post(func() {
+			p.view.shown, p.spare = p.spare, p.view.shown
+			p.view.MarkPaint()
+			<-p.busy
+		})
+		shown++
+		if d := time.Since(since); d > 2*time.Second {
+			ms := int(d.Milliseconds())
+			p.say(app, c.Name+"\n"+strconv.Itoa((shown*1000+ms/2)/ms)+" pictures a second")
+			since, shown = time.Now(), 0
+		}
+	}
+	return errors.New("Changing the brightness")
+}
+
+// reader gives the decoder a little at a time, and lets the camera go on.
+type reader struct {
+	b []byte
+	c *camera.Camera
+}
+
+func (r *reader) Read(b []byte) (int, error) {
+	r.c.Poll()
+	n := copy(b[:min(len(b), 1024)], r.b)
+	r.b = r.b[n:]
+	if n == 0 {
+		return 0, errors.New("camera: the picture ends too soon")
+	}
+	return n, nil
+}
+
+// convert makes p.spare from a picture of any size, by taking the nearest
+// pixel of each.
+func (p *page) convert(img image.Image, poll func()) error {
+	y, ok := img.(*image.YCbCr)
+	if !ok {
+		return errors.New("camera: the picture has no colours")
+	}
+	w, h := p.view.w, p.view.h
+	iw, ih := y.Rect.Dx(), y.Rect.Dy()
+	shift, down := uint(0), 1
+	switch y.SubsampleRatio {
+	case image.YCbCrSubsampleRatio422:
+		shift = 1
+	case image.YCbCrSubsampleRatio420:
+		shift, down = 1, 2
+	case image.YCbCrSubsampleRatio444:
+	default:
+		return errors.New("camera: the picture has an unusual format")
+	}
+	step := iw << 16 / w
+	for row := range h {
+		if row%60 == 0 {
+			poll()
+		}
+		from := row * ih / h
+		light := y.Y[from*y.YStride:][:iw]
+		cb, cr := y.Cb[from/down*y.CStride:], y.Cr[from/down*y.CStride:]
+		out := p.spare[row*w:][:w]
+		at := step / 2
+		for i := range out {
+			x := at >> 16
+			at += step
+			l, b, r := int32(light[x])<<16+1<<15, int32(cb[x>>shift])-128, int32(cr[x>>shift])-128
+			red, green, blue := (l+91881*r)>>16, (l-22554*b-46802*r)>>16, (l+116130*b)>>16
+			if uint32(red|green|blue) > 255 {
+				red, green, blue = min(max(red, 0), 255), min(max(green, 0), 255), min(max(blue, 0), 255)
+			}
+			out[i] = uint16(red>>3<<11 | green>>2<<5 | blue>>3)
+		}
+	}
+	return nil
+}
+
+func main() {
+	println("camera: start")
+	board, err := lyra.Open()
+	if err == nil {
+		err = tw.NewApp(board, board, newPage()).Run()
+	}
+	println("camera:", err.Error())
+}
