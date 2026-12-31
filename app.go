@@ -65,6 +65,10 @@ type App struct {
 	input       input    // what the user touched last
 	order, some []Widget // to look for widgets in, kept to save memory
 	buttons     []hardButton
+	inputs      []Input
+	mouse       mouse
+	// realKeyboard keeps the one on the screen away.
+	realKeyboard bool
 
 	mu     sync.Mutex
 	posted []func()
@@ -213,6 +217,9 @@ func (a *App) Step() (drawn bool, err error) {
 	a.last = now
 
 	a.runPosted()
+	for _, in := range a.inputs {
+		in.Poll(a, now)
+	}
 	a.readPointer(now)
 	a.readButtons(now)
 	if a.focus != nil {
@@ -292,6 +299,7 @@ func (a *App) paintScreen(r paint.Rect) {
 	a.paintPages(a.keyboard.above(r))
 	a.snack.draw(a, r)
 	a.keyboard.draw(&a.canvas, r)
+	a.drawMouse(r)
 }
 
 // paint paints the part of w that is in clip, a rectangle in w's layer.

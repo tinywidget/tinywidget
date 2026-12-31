@@ -1,5 +1,5 @@
 // Package desktop shows a tinywidget app in a window on a PC, with the mouse
-// as the finger.
+// as the finger. The PC's keyboard and game controllers work, too.
 package desktop
 
 import (
@@ -7,12 +7,16 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/input"
 	"github.com/tinywidget/tinywidget/paint"
 )
 
 // Window is the display and the pointer of an app.
 type Window struct {
 	Density *tw.Sizes // tw.Regular if nil; set it before NewApp
+	// Devices has the game controllers. They move the focus, unless its
+	// OnGamepad says otherwise.
+	Devices *input.Devices
 
 	w, h        int
 	front, back []uint16
@@ -20,6 +24,7 @@ type Window struct {
 	image       *ebiten.Image
 	app         *tw.App
 	typed       []rune
+	pads        []pad
 }
 
 // Open prepares a window for a screen of w x h pixels.
@@ -31,13 +36,14 @@ func Open(title string, w, h int) *Window {
 		ww, wh = w*monitor*9/10/h, monitor*9/10
 	}
 	ebiten.SetWindowSize(ww, wh)
-	return &Window{w: w, h: h, front: make([]uint16, w*h), back: make([]uint16, w*h), rgba: make([]byte, w*h*4)}
+	return &Window{Devices: input.New(), w: w, h: h, front: make([]uint16, w*h), back: make([]uint16, w*h), rgba: make([]byte, w*h*4)}
 }
 
 // Run shows the app until the window is closed. Use it instead of App.Run,
 // because on a PC the window library owns the main loop.
 func (win *Window) Run(app *tw.App) error {
 	win.app = app
+	app.AddInput(win.Devices)
 	return ebiten.RunGame(game{win})
 }
 
@@ -118,6 +124,11 @@ type game struct{ win *Window }
 
 func (g game) Update() error {
 	g.win.readKeys()
+	g.win.readPads()
+	if _, dy := ebiten.Wheel(); dy != 0 {
+		x, y := ebiten.CursorPosition()
+		g.win.app.ScrollAt(x, y, int(-dy*float64(g.win.app.Theme().TileHeight)))
+	}
 	_, err := g.win.app.Step()
 	return err
 }

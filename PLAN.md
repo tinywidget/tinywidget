@@ -264,6 +264,19 @@ Each ends with something to try on the board and the desktop.
 | 6 | API review, docs, examples, licences | someone else can build a small app from the README |
 | 7 | S31 backend | starts when TinyGo has a target and there is a board |
 
+Outside of the milestones, 2026-12-30: mice, keyboards and game controllers over
+USB and Bluetooth (`input`), and `examples/pairing`. On the Waveshare 3.5B, the
+user paired a Logitech mouse, an 8BitDo keyboard and an 8BitDo Ultimate 2C
+Wireless controller over Bluetooth, and they work. Still to do: Bluetooth on the
+ESP32-P4 boards, USB on any board and whether they supply its power, how much
+scanning costs the frame rate and Wi-Fi, and storing the paired devices on the
+boards.
+
+TinyGo 0.45.0 restarts in a loop on an ESP32-S3 with PSRAM once a program is large
+enough: `calibratePSRAMTiming` switches the flash off and then calls
+`runtime.memequal`, which is in flash. `waveshare-s3lcd35b.ld` puts that function in
+RAM. Look at this again with the next version of TinyGo.
+
 Row, Column, Expanded, Spacer, Padding, Align, Center, SizedBox, Container,
 Text, FilledButton, TextButton, Scaffold and AppBar are in milestone 1. Stack
 and Positioned move to 4, where dialogs need them.

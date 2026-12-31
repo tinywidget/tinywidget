@@ -113,6 +113,7 @@ also needs [Ebitengine's packages](https://ebitengine.org/en/documents/install.h
 | `elements` | a long list with a button in each row |
 | `form` | text fields and the on-screen keyboard |
 | `gallery` | every widget, pages, dialogs, the dark theme |
+| `pairing` | adding keyboards, mice and game controllers over Bluetooth; on the PC pretend ones |
 | `wifi` | networks around, joining one; on the PC a pretend radio, password "password" |
 
 ### In the browser, with live preview
@@ -196,6 +197,11 @@ On the Waveshare boards, `gallery` and `form`:
 
     cd backend/waveshare
     tinygo flash -target=targets/waveshare-s3lcd35b.json -port /dev/ttyACM0 ./s3lcd35b/cmd/gallery
+
+`pairing` is in `backend/jc4880/pairing` and `backend/waveshare/pairing`. Flash it
+from there, on the Guition board with `.` and on the Waveshare boards with
+`./s3lcd35b` or `./p4lcd43` at the end. It has run on the 3.5B, and not yet on the
+two boards with an ESP32-P4.
 
 On the Sunton ESP32-3248S035C, `gallery` and `form`:
 
@@ -308,6 +314,68 @@ For a Waveshare board, import its package from the table above instead, and
 copy the targets from the toolkit's own module:
 
     cp -r "$(go list -m -f '{{.Dir}}' github.com/tinywidget/tinywidget)/backend/waveshare/targets" .
+
+## Keyboards, mice and game controllers
+
+<img src="docs/pairing.png" width="30%" align="right" alt="The pairing page asks to type six digits on a keyboard">
+
+On a PC and in the browser they work by themselves. On a board, over USB or
+Bluetooth, a driver gives an `input.Devices` what they send, and the app gets it
+from there:
+
+```go
+in := input.New()
+app.AddInput(in)
+```
+
+- A **mouse** brings an arrow, clicks and turns lists with its wheel.
+- A **keyboard** types into the field with the focus, and the on-screen keyboard
+  stays away. Tab, the arrows, Enter and Escape work without a touchscreen.
+  `in.Layout` is `input.US` or `input.UK`.
+- A **game controller** moves the focus: the cross or left stick to go somewhere, A to
+  press, B to go back. For a game, read `in.Gamepad(0)`, or set `in.OnGamepad`.
+
+> **What has been tried:** Bluetooth on the Waveshare 3.5B, with a Logitech mouse, an
+> 8BitDo keyboard and an 8BitDo Ultimate 2C Wireless controller. USB, and Bluetooth on
+> the ESP32-P4 boards, have only passed their tests against pretend devices.
+
+**USB** is for the ESP32-P4 and ESP32-S3:
+
+```go
+port, err := usb.Open() // input/usb
+go usb.New(port).Run(in)
+```
+
+It takes USB keyboards and mice, also behind a hub or as a wireless receiver, and
+controllers for Xbox, PlayStation and Switch and most others. The device needs 5 V,
+which these boards may not put out; a hub with its own supply does. The ESP32-S3
+has only one USB port: with this, it is no serial port any more, and to flash the
+board you hold BOOT while you plug it in.
+
+**Bluetooth** is Bluetooth Low Energy, because these chips have nothing else:
+
+```go
+radio, err := espradio.Open() // input/ble/esp/espradio: ESP32, C3, C6 and S3
+// or, on an ESP32-P4 with an ESP32-C6 beside it, input/ble/esp/hosted:
+//	c6, err := jc4880.Open()
+//	radio, err := hosted.New(c6)
+
+h := ble.New(radio) // input/ble
+h.Store = store     // keeps the paired devices, if you want that
+go h.Run(in)
+h.Pair(time.Minute) // when the user asks for it
+```
+
+| | USB | Bluetooth |
+| --- | --- | --- |
+| Keyboards and mice | yes | those with Bluetooth Low Energy, which most newer ones have |
+| Xbox | 360, One and Series | One and Series, with firmware from 2021 or later |
+| PlayStation 4 and 5, Switch Pro | yes | no, they use classic Bluetooth |
+
+New devices are accepted only while `Pair` runs. A keyboard asks for six digits if
+`h.OnPasskey` can show them; without it, somebody in between could read along
+while you pair. A `Store` gets the keys that protect the connection, so treat what
+it writes as a secret. `examples/pairing` has all of this on one page.
 
 ## How it works
 

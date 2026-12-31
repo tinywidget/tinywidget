@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	tw "github.com/tinywidget/tinywidget"
+	"github.com/tinywidget/tinywidget/input"
 	"github.com/tinywidget/tinywidget/paint"
 )
 
@@ -44,6 +45,10 @@ func Run(root tw.Widget) error {
 		return nil
 	}))
 	s.listen(app)
+	pads := &pads{in: input.New(), there: map[int]*input.Device{}}
+	app.AddInput(pads.in)
+	on(global, "gamepadconnected", pads.add)
+	on(global, "gamepaddisconnected", pads.remove)
 
 	// The browser calls next before it draws. The app runs here instead of in
 	// that call, because a call from JavaScript must not wait for anything.
@@ -59,6 +64,7 @@ func Run(root tw.Widget) error {
 	})
 	global.Call("requestAnimationFrame", next)
 	for range frame {
+		pads.read()
 		if _, err := app.Step(); err != nil {
 			return err
 		}
@@ -141,26 +147,47 @@ var keys = map[string]tw.Key{
 	"ArrowUp": tw.KeyUp, "ArrowDown": tw.KeyDown, "Tab": tw.KeyTab,
 }
 
+// on calls f for an event of the page.
+func on(at js.Value, event string, f func(e js.Value)) {
+	at.Call("addEventListener", event, js.FuncOf(func(_ js.Value, args []js.Value) any {
+		f(args[0])
+		return nil
+	}))
+}
+
 // listen takes the events of the mouse, the finger and the PC's keyboard.
 func (s *screen) listen(app *tw.App) {
-	on := func(at js.Value, event string, f func(e js.Value)) {
-		at.Call("addEventListener", event, js.FuncOf(func(_ js.Value, args []js.Value) any {
-			f(args[0])
-			return nil
-		}))
+	where := func(e js.Value) (x, y int) {
+		at := s.canvas.Call("getBoundingClientRect") // it may be larger or smaller than its pixels
+		place := func(v, from, size string, pixels int) int {
+			return int((e.Get(v).Float() - at.Get(from).Float()) * float64(pixels) / at.Get(size).Float())
+		}
+		return place("clientX", "left", "width", s.w), place("clientY", "top", "height", s.h)
 	}
 	pointer := func(down func(e js.Value) bool) func(e js.Value) {
 		return func(e js.Value) {
 			if !e.Get("isPrimary").Bool() {
 				return // a second finger
 			}
-			at := s.canvas.Call("getBoundingClientRect") // it may be larger or smaller than its pixels
-			place := func(v, from, size string, pixels int) int {
-				return int((e.Get(v).Float() - at.Get(from).Float()) * float64(pixels) / at.Get(size).Float())
-			}
-			s.touch.add(touch{place("clientX", "left", "width", s.w), place("clientY", "top", "height", s.h), down(e)})
+			x, y := where(e)
+			s.touch.add(touch{x, y, down(e)})
 		}
 	}
+	on(s.canvas, "wheel", func(e js.Value) {
+		if e.Get("ctrlKey").Bool() {
+			return // the browser's zoom
+		}
+		dy := e.Get("deltaY").Float()
+		switch e.Get("deltaMode").Int() {
+		case 1: // lines
+			dy *= 20
+		case 2: // pages
+			dy *= float64(s.h)
+		}
+		x, y := where(e)
+		app.Post(func() { app.ScrollAt(x, y, int(dy)) })
+		e.Call("preventDefault") // the page stays where it is
+	})
 	held := func(e js.Value) bool { return e.Get("buttons").Int()&1 != 0 }
 	press := pointer(held)
 	on(s.canvas, "pointerdown", func(e js.Value) {

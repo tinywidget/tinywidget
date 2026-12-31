@@ -61,3 +61,6 @@ func (t *TextField) Focused() bool { return t.app != nil && t.app.focus == t }
 
 // Picked is the character of the key that buttons are at.
 func (a *App) Picked() rune { return a.keyboard.picked().r }
+
+// KeyboardUp reports whether the keyboard is on the screen.
+func (a *App) KeyboardUp() bool { return a.keyboard.up }

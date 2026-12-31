@@ -34,7 +34,7 @@ const (
 // setFocus makes t the field that gets what is typed, or none if it is nil.
 func (a *App) setFocus(t *TextField) {
 	if a.focus == t {
-		if t != nil && !a.keyboard.up && a.input != inputKeys {
+		if t != nil && !a.keyboard.up && a.typesOnScreen() {
 			a.keyboard.show(true)
 			a.revealFocus = true
 		}
@@ -45,7 +45,7 @@ func (a *App) setFocus(t *TextField) {
 		old.MarkPaint()
 	}
 	a.focus = t
-	a.keyboard.show(t != nil && a.input != inputKeys)
+	a.keyboard.show(t != nil && a.typesOnScreen())
 	if t == nil {
 		return
 	}

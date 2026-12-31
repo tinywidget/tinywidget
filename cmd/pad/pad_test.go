@@ -22,7 +22,7 @@ func TestFind(t *testing.T) {
 	for _, a := range apps {
 		got = append(got, a.Name)
 	}
-	if want := []string{"examples/counter", "examples/elements", "examples/form", "examples/gallery", "backend/web/cmd/wifi"}; !slices.Equal(got, want) {
+	if want := []string{"examples/counter", "examples/elements", "examples/form", "examples/gallery", "backend/web/cmd/pairing", "backend/web/cmd/wifi"}; !slices.Equal(got, want) {
 		t.Errorf("found %q, want %q", got, want)
 	}
 	if apps, err := find("../..", []string{"./examples/form"}); err != nil || len(apps) != 1 || apps[0].Name != "form" {

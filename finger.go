@@ -23,15 +23,12 @@ type finger struct {
 	sideways bool             // it follows it left and right
 	caught   bool             // it was gliding, and the finger hasn't picked a direction
 	typing   bool             // it landed on the keyboard
+	mouse    bool             // it is the mouse
 }
 
 func (a *App) readPointer(now time.Time) {
-	if a.pointer == nil {
-		return
-	}
-	x, y, down, err := a.pointer.Read()
-	if err != nil {
-		a.Stats.PointerErrors++
+	x, y, down, mouse, ok := a.readPoint()
+	if !ok {
 		return
 	}
 	f := &a.finger
@@ -115,6 +112,7 @@ func (a *App) readPointer(now time.Time) {
 		}
 		f.tell(PointerUp, p)
 	}
+	f.mouse = mouse
 	if !f.down {
 		*f = finger{} // don't keep the widgets
 	}

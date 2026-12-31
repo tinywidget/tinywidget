@@ -261,6 +261,26 @@ func (c *Canvas) RRect(r Rect, radius int, col Color) {
 	}
 }
 
+// Mask paints a picture that has one colour and says for each pixel of r how
+// much of it that covers, from 0 to 32. The values are step apart in cover,
+// starting with the one at first, so that a picture can have several colours.
+func (c *Canvas) Mask(r Rect, cover []uint8, step, first int, col Color) {
+	if !col.Set() {
+		return
+	}
+	k := col.ink()
+	at := r.Add(c.Origin)
+	in := at.Intersect(c.Clip)
+	for y := in.Y0; y < in.Y1; y++ {
+		row := c.Pix[y*c.W:][:c.W]
+		for x := in.X0; x < in.X1; x++ {
+			if a := cover[((y-at.Y0)*at.W()+x-at.X0)*step+first]; a > 0 {
+				row[x] = k.on(row[x], a)
+			}
+		}
+	}
+}
+
 // corners keeps the coverage of the top left corner for each radius used,
 // from 0 to 32. An app uses only a few different ones.
 var corners []cornerMask

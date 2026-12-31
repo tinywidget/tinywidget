@@ -1,5 +1,6 @@
 {
 	"inherits": ["esp32s3-n16r8-devkit"],
+	"linkerscript": "targets/waveshare-s3lcd35b.ld",
 	"default-stack-size": 16384,
 	"ldflags": ["--defsym=rom_Cache_WriteBack_Addr=0x400016c8"]
 }
