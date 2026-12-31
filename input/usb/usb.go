@@ -183,6 +183,7 @@ func (i *iface) find(in bool) *endpoint {
 // device is something connected.
 type device struct {
 	h               *Host
+	link            Device // if another driver runs the bus
 	address         uint8
 	speed           Speed
 	ep0             int // largest packet of endpoint 0
@@ -270,9 +271,13 @@ func (d *device) step(now time.Time) {
 			err = u.driver.tick(d, u)
 		}
 		d.result(err)
-		if err == ErrStall {
-			d.request(0x02, 1, 0, uint16(u.in.address)) // makes it go on
-			u.in.pid = Data0
+		if err == ErrStall { // make it go on
+			if d.link != nil {
+				d.link.Resume(u.in.address)
+			} else {
+				d.request(0x02, 1, 0, uint16(u.in.address))
+				u.in.pid = Data0
+			}
 		}
 		if d.broken {
 			return
@@ -402,6 +407,12 @@ func (d *device) control(requestType, request uint8, value, index uint16, data [
 }
 
 func (d *device) tryControl(setup []byte, in bool, data []byte) (n int, err error) {
+	if d.link != nil {
+		if in {
+			return d.link.ControlIn(setup[0], setup[1], le16(setup[2:]), le16(setup[4:]), data)
+		}
+		return len(data), d.link.ControlOut(setup[0], setup[1], le16(setup[2:]), le16(setup[4:]), data)
+	}
 	const timeout = 500 * time.Millisecond
 	p := Pipe{Address: d.address, MaxPacket: d.ep0, Speed: d.speed, PID: Setup}
 	if _, err = d.h.c.Transfer(&p, setup, timeout); err != nil {
@@ -463,6 +474,9 @@ func (d *device) text(number uint8) string {
 
 // interrupt reads from or writes to an interrupt endpoint.
 func (d *device) interrupt(e *endpoint, data []byte) (int, error) {
+	if d.link != nil {
+		return d.link.Interrupt(e.address, e.maxPacket, data)
+	}
 	p := Pipe{Address: d.address, Endpoint: e.address & 15, In: e.address&0x80 != 0, Interrupt: true,
 		MaxPacket: e.maxPacket, Speed: d.speed, PID: e.pid}
 	n, err := d.h.c.Transfer(&p, data, 20*time.Millisecond)

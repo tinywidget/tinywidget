@@ -40,6 +40,7 @@ and what comes next.
 | Sunton ESP32-3248S035C | ESP32, no PSRAM | 320x480 | `backend/sunton/s3248s035c` | `sunton-3248s035c` | scrolls at about 19 frames a second |
 | Seeed XIAO RP2350 with a 2.25" ST7789P3 | RP2350 | 284x76, no touch | `backend/xiao/tft76x284` | TinyGo's `xiao-rp2350` | sends a whole picture in 9.3 ms |
 | Luckfox Lyra Zero W with an 800x480 Raspberry Pi 7" display | RK3506B | 480x800 | `backend/lyra` | see [tinygo_rk3506](https://github.com/tinywidget/tinygo_rk3506) | scrolls at the display's 60 frames a second |
+| Radxa ZERO 3E with an HDMI monitor | RK3566 | the monitor's, up to 1920x1080 | `backend/radxa` | with tinygo_rk3566, not published yet | tried at 800x480, with a keyboard and a gamepad |
 
 ## Made with it
 
@@ -86,6 +87,7 @@ for it.
 | Guition, ESP32-P4 at 180 MHz, the default | `gallery` | 10.6 ms | 15.8 ms |
 | Waveshare 3.5B, ESP32-S3 | 320x400 pixels | 12.5 ms | 32 ms, now and then |
 | Lyra Zero W, RK3506B | TinyWeather's main page | 2.2 ms | about 3.5 ms |
+| ZERO 3E, RK3566 at 1104 MHz, 800x480 | `gallery` | 0.8 ms | about 1.2 ms |
 
 On the P4 nearly 10 ms of that is the copying of the picture, which its DMA does.
 On the Lyra, the chip's 2D engine turns the picture for the display in 1.1 ms.
