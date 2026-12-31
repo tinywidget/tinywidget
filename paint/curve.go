@@ -1,5 +1,11 @@
 package paint
 
+import (
+	"unsafe"
+
+	"github.com/tinywidget/tinywidget/meter"
+)
+
 // PointF is a position between pixels. 0, 0 is the top left corner of the
 // first pixel, and 0.5, 0.5 its middle.
 type PointF struct{ X, Y float32 }
@@ -109,6 +115,12 @@ var dither = [4][4]uint8{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 1
 // of neighbouring colours, because RGB565 alone would show bands. Both colours
 // count as solid.
 func (c *Canvas) Gradient(r Rect, top, bottom Color) {
+	k := meter.Enter(meter.Gradient)
+	c.doGradient(r, top, bottom)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doGradient(r Rect, top, bottom Color) {
 	r = r.Add(c.Origin)
 	see := r.Intersect(c.Clip)
 	if see.Empty() || !top.Set() || !bottom.Set() {
@@ -128,9 +140,31 @@ func (c *Canvas) Gradient(r Rect, top, bottom Color) {
 		}
 		row := c.Pix[y*c.W+see.X0 : y*c.W+see.X1]
 		x := see.X0 - r.X0
-		for i := range row {
-			row[i] = mixed[x&3]
+		if mixed[0] == mixed[2] && mixed[1] == mixed[3] {
+			fillRow(row, mixed[x&1], mixed[x&1^1])
+			continue
+		}
+		for len(row) > 0 && (x&3 != 0 || uintptr(unsafe.Pointer(&row[0]))&2 != 0) && x < see.X0-r.X0+4 {
+			row[0] = mixed[x&3]
+			row = row[1:]
 			x++
+		}
+		// Four pixels at a time, in two words.
+		var turned [4]uint16
+		for i := range turned {
+			turned[i] = mixed[(x+i)&3]
+		}
+		if n := len(row) / 4; n > 0 && uintptr(unsafe.Pointer(&row[0]))&2 == 0 {
+			w0, w1 := uint32(turned[0])|uint32(turned[1])<<16, uint32(turned[2])|uint32(turned[3])<<16
+			p := unsafe.Pointer(&row[0])
+			for i := range n {
+				w := (*[2]uint32)(unsafe.Add(p, 8*i))
+				w[0], w[1] = w0, w1
+			}
+			row = row[4*n:]
+		}
+		for i := range row {
+			row[i] = turned[i&3]
 		}
 	}
 }

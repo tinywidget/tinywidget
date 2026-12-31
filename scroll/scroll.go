@@ -25,6 +25,9 @@ type sample struct{ t, y float32 }
 // window View pixels tall.
 type Scroller struct {
 	Content, View float32
+	// Snap, if set, makes it stop at multiples of itself only, one further for
+	// each flick.
+	Snap float32
 
 	pos  float32 // top of the window; <0 or >max while past an end
 	vel  float32 // px/s, positive scrolls down the list
@@ -33,6 +36,7 @@ type Scroller struct {
 	goal    float32 // where ScrollTo is going
 	seeking bool
 
+	nudged  bool    // Moving is true until the next Step
 	grabPos float32 // unstretched position when the finger landed
 	grabY   float32
 	lastY   float32
@@ -46,7 +50,9 @@ type Scroller struct {
 func (s *Scroller) Offset() int { return int(math.Floor(float64(s.pos) + 0.5)) }
 
 // Moving reports whether the picture still changes without a finger.
-func (s *Scroller) Moving() bool { return s.held || s.seeking || s.vel != 0 || s.pos != s.clamp(s.pos) }
+func (s *Scroller) Moving() bool {
+	return s.nudged || s.held || s.seeking || s.vel != 0 || s.pos != s.clamp(s.pos)
+}
 
 func (s *Scroller) max() float32            { return max(s.Content-s.View, 0) }
 func (s *Scroller) clamp(p float32) float32 { return min(max(p, 0), s.max()) }
@@ -80,7 +86,27 @@ func (s *Scroller) Release() {
 	if dt := last.t - first.t; dt > 0 {
 		s.vel = min(max((first.y-last.y)/dt, -maxSpeed), maxSpeed)
 	}
+	if s.Snap > 0 {
+		s.snap()
+	}
 }
+
+// snap goes on to the page that the finger meant.
+func (s *Scroller) snap() {
+	at := float64(s.pos / s.Snap)
+	start := math.Floor(float64(s.grabPos/s.Snap) + 0.5)
+	page := math.Floor(at + 0.5)
+	switch {
+	case s.vel > flick*s.Snap:
+		page = min(math.Floor(at)+1, start+1)
+	case s.vel < -flick*s.Snap:
+		page = max(math.Ceil(at)-1, start-1)
+	}
+	s.ScrollTo(float32(page) * s.Snap)
+}
+
+// Jump goes to pos at once.
+func (s *Scroller) Jump(pos float32) { s.pos, s.vel, s.seeking, s.held = pos, 0, false, false }
 
 func (s *Scroller) record(y float32) {
 	// Forget samples that are too old, and make room for the new one.
@@ -124,6 +150,7 @@ func (s *Scroller) ScrollNear(pos, most float32) {
 // Step advances time by dt seconds.
 func (s *Scroller) Step(dt float32) {
 	s.now += dt
+	s.nudged = false
 	if s.held {
 		target := s.band(s.grabPos + s.grabY - s.lastY)
 		s.pos += (target - s.pos) * approach(followRate, dt)
@@ -182,3 +209,7 @@ func sign(x float32) float32 {
 	}
 	return 1
 }
+
+// Nudge makes Moving true until the next Step, so that whoever shows the
+// position notices a Jump.
+func (s *Scroller) Nudge() { s.nudged = true }

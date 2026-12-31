@@ -152,6 +152,9 @@ func (v *viewport) tick(dt float32) {
 		}
 		v.offset = at
 		v.node.MarkPaint()
+		if s, ok := v.src.(*SingleChildScrollView); ok && s.OnScroll != nil {
+			s.OnScroll(at)
+		}
 	}
 }
 
@@ -221,9 +224,13 @@ func (v *viewport) paint(t int, r paint.Rect) {
 	a.canvas = paint.NewCanvas(v.ring.Pix, v.ring.W, v.ring.H)
 	a.shift = paint.Point{Y: (t%len(v.slots) - t) * v.tile}
 	at := r.Add(a.shift)
-	a.canvas.Clip = at
-	a.canvas.Fill(at, v.background())
-	v.src.paint(t, r)
+	if a.wantsStrips(r) {
+		a.inStrips(r, stripPainter{v: v, t: t})
+	} else {
+		a.canvas.Clip = at
+		a.canvas.Fill(at, v.background())
+		v.src.paint(t, r)
+	}
 	a.blit.Flush(v.ring, at)
 	a.Stats.LayerPixels += r.Area()
 }
@@ -265,7 +272,7 @@ func (v *viewport) show(c *paint.Canvas) {
 func (v *viewport) scrollBar(c *paint.Canvas) {
 	// The scroll bar gets shorter when pulled past an end.
 	h, total := v.node.size.H, v.bounds.Y1
-	if total <= h {
+	if s, ok := v.src.(*SingleChildScrollView); total <= h || ok && s.HideScrollBar {
 		return
 	}
 	g := v.theme.Grid // also the bar's width, and the gap beside it

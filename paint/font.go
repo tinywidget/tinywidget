@@ -1,5 +1,7 @@
 package paint
 
+import "github.com/tinywidget/tinywidget/meter"
+
 // Font is a set of smooth letters at one size: ASCII, Latin-1 and some
 // punctuation. Other characters are drawn as a box. Fonts are made by
 // tools/genfont and stay in flash.
@@ -101,6 +103,13 @@ var coverage = [16]uint8{0, 2, 4, 6, 9, 11, 13, 15, 17, 19, 21, 23, 26, 28, 30, 
 // Text draws s on one line whose top left is at x, y. It returns the x where
 // the next character would go.
 func (c *Canvas) Text(f *Font, x, y int, s string, col Color) int {
+	k := meter.Enter(meter.Text)
+	n := c.doText(f, x, y, s, col)
+	meter.Leave(k)
+	return n
+}
+
+func (c *Canvas) doText(f *Font, x, y int, s string, col Color) int {
 	if !col.Set() {
 		return x + f.Width(s)
 	}
@@ -115,6 +124,13 @@ func (f *Font) RuneWidth(r rune) int { return int(f.glyph(r)[7]) }
 
 // Rune is Text for a single character.
 func (c *Canvas) Rune(f *Font, x, y int, r rune, col Color) int {
+	k := meter.Enter(meter.Text)
+	n := c.doRune(f, x, y, r, col)
+	meter.Leave(k)
+	return n
+}
+
+func (c *Canvas) doRune(f *Font, x, y int, r rune, col Color) int {
 	k := col.ink()
 	bits := f.data[fontHeader+Glyphs*glyphSize:]
 	top := y + c.Origin.Y + f.Ascent()
@@ -154,6 +170,12 @@ type Icon struct {
 
 // Icon draws an icon with its top left at x, y.
 func (c *Canvas) Icon(icon *Icon, x, y int, col Color) {
+	k := meter.Enter(meter.Text)
+	c.doIcon(icon, x, y, col)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doIcon(icon *Icon, x, y int, col Color) {
 	if !col.Set() {
 		return
 	}

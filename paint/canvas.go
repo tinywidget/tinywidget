@@ -3,7 +3,11 @@
 // once for each new corner radius.
 package paint
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/tinywidget/tinywidget/meter"
+)
 
 // Color is an RGB565 pixel, and how much shines through it. The zero Color means "not set", so a widget can
 // tell black from a colour nobody chose. Drawing with it draws nothing.
@@ -178,32 +182,108 @@ func NewCanvas(pix []uint16, w, h int) Canvas {
 	return Canvas{Pix: pix, W: w, H: h, Clip: Rect{0, 0, w, h}}
 }
 
+// Sees reports whether something between y0 and y1 would show at all. A big
+// widget is often painted a strip at a time, so it pays to skip what isn't in
+// it, such as text that would have to be measured first.
+func (c *Canvas) Sees(y0, y1 int) bool {
+	return y1+c.Origin.Y > c.Clip.Y0 && y0+c.Origin.Y < c.Clip.Y1
+}
+
 // Fill paints a rectangle in one colour.
 func (c *Canvas) Fill(r Rect, col Color) {
+	k := meter.Enter(meter.Fill)
+	c.doFill(r, col)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doFill(r Rect, col Color) {
 	r = r.Add(c.Origin).Intersect(c.Clip)
-	if r.Empty() || !col.Set() {
+	k := col.ink()
+	if r.Empty() || !col.Set() || k.opacity == 0 {
 		return
 	}
-	k := col.ink()
 	for y := r.Y0; y < r.Y1; y++ {
 		row := c.Pix[y*c.W+r.X0 : y*c.W+r.X1]
 		if k.opacity == 32 {
-			for i := range row {
-				row[i] = k.p
-			}
+			fillRow(row, k.p, k.p)
 		} else {
-			// The same as blend, with less to do for each pixel.
-			keep, add := 32-k.opacity, k.over*k.opacity
-			for i, under := range row {
-				m := (spread(under)*keep + add) >> 5 & 0x07E0F81F
-				row[i] = uint16(m | m>>16)
-			}
+			blendRow(row, k.over, k.opacity)
 		}
 	}
 }
 
+// fillRow fills row with two colours in turn.
+func fillRow(row []uint16, even, odd uint16) {
+	if len(row) > 0 && uintptr(unsafe.Pointer(&row[0]))&2 != 0 {
+		row[0] = even // two pixels at a time, where they are in one word
+		row = row[1:]
+		even, odd = odd, even
+	}
+	n := len(row)
+	if n == 0 {
+		return
+	}
+	p, i := unsafe.Pointer(&row[0]), 0
+	// All chips that TinyGo runs on have the low byte first.
+	two := uint32(even) | uint32(odd)<<16
+	for ; i+16 <= n; i += 16 {
+		w := (*[8]uint32)(unsafe.Add(p, 2*i))
+		w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7] = two, two, two, two, two, two, two, two
+	}
+	for ; i+2 <= n; i += 2 {
+		*(*uint32)(unsafe.Add(p, 2*i)) = two
+	}
+	if i < n {
+		row[i] = even
+	}
+}
+
+// blendRow is blend for a row and a solid colour, with less to do for each
+// pixel.
+func blendRow(row []uint16, over, a uint32) {
+	keep, add := 32-a, over*a
+	if len(row) >= 8 {
+		if uintptr(unsafe.Pointer(&row[0]))&2 != 0 {
+			row[0] = blend(row[0], over, a)
+			row = row[1:]
+		}
+		k := newPair(over, a)
+		n := len(row) / 2
+		p := unsafe.Pointer(&row[0])
+		for i := range n {
+			two := (*uint32)(unsafe.Add(p, 4*i))
+			*two = k.on(*two)
+		}
+		row = row[2*n:]
+	}
+	for i, under := range row {
+		m := (spread(under)*keep + add) >> 5 & 0x07E0F81F
+		row[i] = uint16(m | m>>16)
+	}
+}
+
+// pair blends one colour over two pixels at once. Half of their channels have
+// room above them to multiply, and the other half have it when moved down.
+type pair struct{ keep, add, moved uint32 }
+
+func newPair(over, a uint32) pair {
+	both := over&0xFFFF | over>>16 // the colour as a pixel, its green too
+	both |= both << 16
+	return pair{32 - a, both & 0x07E0F81F * a, both >> 5 & 0x07C0F83F * a}
+}
+
+func (k *pair) on(two uint32) uint32 {
+	return (two&0x07E0F81F*k.keep+k.add)>>5&0x07E0F81F | (two>>5&0x07C0F83F*k.keep+k.moved)&0xF81F07E0
+}
+
 // Shade darkens a rectangle to half its brightness.
 func (c *Canvas) Shade(r Rect) {
+	k := meter.Enter(meter.Fill)
+	c.doShade(r)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doShade(r Rect) {
 	r = r.Add(c.Origin).Intersect(c.Clip)
 	for y := r.Y0; y < r.Y1; y++ {
 		row := c.Pix[y*c.W+r.X0 : max(y*c.W+r.X1, y*c.W+r.X0)]
@@ -228,12 +308,18 @@ func (c *Canvas) Shade(r Rect) {
 // RRect paints a rectangle with smooth rounded corners. A radius of more than
 // half the shorter side is reduced to that.
 func (c *Canvas) RRect(r Rect, radius int, col Color) {
+	k := meter.Enter(meter.Fill)
+	c.doRRect(r, radius, col)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doRRect(r Rect, radius int, col Color) {
 	radius = min(radius, r.W()/2, r.H()/2)
 	if radius <= 0 {
 		c.Fill(r, col)
 		return
 	}
-	if !col.Set() {
+	if !col.Set() || col&clearMask>>clearShift == 32 || r.Add(c.Origin).Intersect(c.Clip).Empty() {
 		return
 	}
 	c.Fill(Rect{r.X0 + radius, r.Y0, r.X1 - radius, r.Y0 + radius}, col)
@@ -265,6 +351,12 @@ func (c *Canvas) RRect(r Rect, radius int, col Color) {
 // much of it that covers, from 0 to 32. The values are step apart in cover,
 // starting with the one at first, so that a picture can have several colours.
 func (c *Canvas) Mask(r Rect, cover []uint8, step, first int, col Color) {
+	k := meter.Enter(meter.Fill)
+	c.doMask(r, cover, step, first, col)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doMask(r Rect, cover []uint8, step, first int, col Color) {
 	if !col.Set() {
 		return
 	}

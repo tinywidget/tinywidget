@@ -31,7 +31,9 @@ type Pointer interface {
 type App struct {
 	display Display
 	blit    Blitter
-	bands   BandDisplay // or nil; then there are no layers
+	bands   BandDisplay  // or nil; then there are no layers
+	strips  StripDisplay // or nil
+	strip   bool         // painting into one
 	pointer Pointer
 	theme   Theme // with the sizes filled in
 
@@ -41,11 +43,12 @@ type App struct {
 	slide   slide
 	snack   snackBar
 	tickers []ticker
+	moving  []Ticker
 
-	stale region // changed in the last frame, so old in the hidden framebuffer
-	views []*viewport
-	spare [][]uint16 // memory of layers no longer used
-	err   error
+	buffers [3]buffer // the display's framebuffers, as far as they are known
+	views   []*viewport
+	spare   [][]uint16 // memory of layers no longer used
+	err     error
 
 	canvas paint.Canvas // what is being painted in
 	shift  paint.Point  // from the layer being painted to its pixels in canvas
@@ -89,6 +92,7 @@ func NewApp(d Display, p Pointer, root Widget) *App {
 	a := &App{display: d, pointer: p, theme: Light, Clock: time.Now}
 	a.blit, _ = d.(Blitter)
 	a.bands, _ = d.(BandDisplay)
+	a.strips, _ = d.(StripDisplay)
 	if a.blit == nil {
 		a.blit = softBlitter{}
 	}
@@ -231,6 +235,11 @@ func (a *App) Step() (drawn bool, err error) {
 				t.tick(now)
 			}
 		}
+		for _, t := range a.moving {
+			if t.Base().layer.shown() {
+				t.Tick(time.Duration(dt * float32(time.Second)))
+			}
+		}
 		for _, v := range a.views {
 			if v.onScreen() {
 				v.tick(dt)
@@ -273,25 +282,52 @@ func (a *App) Step() (drawn bool, err error) {
 		return true, a.err
 	}
 
-	// The hidden framebuffer missed the last frame's changes, so it needs
+	// The hidden framebuffer missed the changes of a frame or two, so it needs
 	// those as well as the new ones.
-	a.stale.addAll(&a.screen.damage)
 	pix := a.display.Back()
+	stale := a.missed(pix)
 	a.canvas = paint.NewCanvas(pix, a.screen.bounds.X1, a.screen.bounds.Y1)
 	a.shift = paint.Point{}
-	for _, r := range a.stale.rects() {
+	for _, r := range stale.rects() {
 		a.paintScreen(r)
 		a.Stats.Pixels += r.Area()
 	}
 	a.Stats.Frames++
 	if a.err == nil {
-		a.err = a.display.Show(a.stale.rects())
+		a.err = a.display.Show(stale.rects())
 	}
-	a.stale, a.screen.damage = a.screen.damage, region{}
-	if &a.display.Back()[0] == &pix[0] { // the only one, so it is up to date
-		a.stale = region{}
-	}
+	*stale = region{}
+	a.screen.damage = region{}
 	return true, a.err
+}
+
+// buffer is a framebuffer, and what has changed since it was drawn in.
+type buffer struct {
+	pix   *uint16
+	stale region
+}
+
+// missed adds what changes now to what each framebuffer misses, and returns
+// that for the one at pix. A display may have one, two or three.
+func (a *App) missed(pix []uint16) *region {
+	var this *buffer
+	for i := range len(a.buffers) {
+		b := &a.buffers[i]
+		if b.pix == nil && this == nil { // one not seen before
+			b.pix = &pix[0]
+			b.stale.add(a.screen.bounds)
+		}
+		b.stale.addAll(&a.screen.damage)
+		if b.pix == &pix[0] {
+			this = b
+		}
+	}
+	if this == nil { // too many to keep track of
+		this = &a.buffers[0]
+		this.pix, this.stale = &pix[0], region{}
+		this.stale.add(a.screen.bounds)
+	}
+	return &this.stale
 }
 
 // paintScreen paints r of the screen, with everything that can be there.
@@ -315,6 +351,10 @@ func (a *App) paint(w Widget, clip paint.Rect) {
 	if clip.Empty() {
 		return
 	}
+	if a.wantsStrips(clip) && n.opaquer != nil && n.opaquer.Opaque() && !hasView(w) {
+		a.inStrips(clip, stripPainter{w: w})
+		return
+	}
 	if n.painter != nil {
 		if r := uncovered(w, clip, clip); !r.Empty() {
 			a.canvas.Clip = r.Add(a.shift)
@@ -323,9 +363,13 @@ func (a *App) paint(w Widget, clip paint.Rect) {
 		}
 	}
 	stack, _ := w.(*Stack)
+	under, _ := w.(*CollapsingScrollView)
 	for i := range w.ChildCount() {
 		r := clip
-		if stack != nil { // the only one whose children cover each other
+		if under != nil && i == 0 {
+			r = under.headerCut(r, clip)
+		}
+		if stack != nil { // besides that, the only one whose children cover each other
 			for _, above := range stack.Children[i+1:] {
 				r = cutOff(above, r, clip)
 			}
