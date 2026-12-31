@@ -267,10 +267,14 @@ Each ends with something to try on the board and the desktop.
 Outside of the milestones, 2026-12-30: mice, keyboards and game controllers over
 USB and Bluetooth (`input`), and `examples/pairing`. On the Waveshare 3.5B, the
 user paired a Logitech mouse, an 8BitDo keyboard and an 8BitDo Ultimate 2C
-Wireless controller over Bluetooth, and they work. Still to do: Bluetooth on the
-ESP32-P4 boards, USB on any board and whether they supply its power, how much
-scanning costs the frame rate and Wi-Fi, and storing the paired devices on the
-boards.
+Wireless controller over Bluetooth, and they work. The same controller and a
+keyboard work over USB on the Guition board. On the Waveshare P4 it is found but sends nothing,
+because the port puts out no 5 V. A hub with a USB-C plug that works on a PC was
+found on neither board, on the Waveshare not by ESP-IDF's example either; the
+likely reason is that the boards' CC pins present a device. Still to do: a USB
+mouse and USB-A hub, USB on the ESP32-S3, Bluetooth on the ESP32-P4
+boards, how much scanning costs the frame rate and Wi-Fi, and storing the paired
+devices on the boards.
 
 TinyGo 0.45.0 restarts in a loop on an ESP32-S3 with PSRAM once a program is large
 enough: `calibratePSRAMTiming` switches the flash off and then calls

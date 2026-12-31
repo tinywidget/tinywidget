@@ -13,7 +13,9 @@ func init() {
 		if err != nil {
 			return err
 		}
-		usb.New(c).Run(in) // for good
+		h := usb.New(c)
+		h.OnError = func(what string, err error) { println("usb:", what+":", err.Error()) }
+		h.Run(in) // for good
 		return nil
 	}
 }

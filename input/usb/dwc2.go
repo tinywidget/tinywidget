@@ -81,7 +81,7 @@ type dwc2 struct {
 }
 
 // Open starts the USB port as a host. It doesn't switch on any power: the
-// device needs 5 V from the board, or from a hub with a supply of its own.
+// device needs 5 V from the board or from elsewhere.
 //
 // On the ESP32-P4 this is the high-speed port, which works at full speed. On
 // the ESP32-S3 it is the only one, on GPIO19 and GPIO20: from then on, there

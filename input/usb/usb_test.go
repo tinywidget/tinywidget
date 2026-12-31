@@ -2,6 +2,7 @@ package usb
 
 import (
 	"encoding/hex"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -376,6 +377,9 @@ func TestXbox360(t *testing.T) {
 		want(t, in, "Xbox 360 controller;")
 		if len(f.out) != 1 || f.out[0][0] != 1 {
 			t.Error("lights", f.out)
+		}
+		if !slices.Contains(f.requests, [8]byte{0xC1, 1, 0, 1, 0, 0, 20, 0}) {
+			t.Error("not asked to start")
 		}
 		f.in = [][]byte{{0, 20, 0x11, 0x10, 0xFF, 10, 0xFF, 0x7F, 0xFF, 0x7F, 0, 0x80, 0, 0x80, 0, 0, 0, 0, 0, 0}, {1, 3, 6}}
 		wait(100 * time.Millisecond)

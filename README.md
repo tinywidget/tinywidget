@@ -336,8 +336,9 @@ app.AddInput(in)
   press, B to go back. For a game, read `in.Gamepad(0)`, or set `in.OnGamepad`.
 
 > **What has been tried:** Bluetooth on the Waveshare 3.5B, with a Logitech mouse, an
-> 8BitDo keyboard and an 8BitDo Ultimate 2C Wireless controller. USB, and Bluetooth on
-> the ESP32-P4 boards, have only passed their tests against pretend devices.
+> 8BitDo keyboard and an 8BitDo Ultimate 2C Wireless controller. USB on the Guition
+> board, with the same controller and a keyboard. USB mice and hubs, USB on the ESP32-S3,
+> and Bluetooth on the ESP32-P4 boards have only passed their tests against pretend devices.
 
 **USB** is for the ESP32-P4 and ESP32-S3:
 
@@ -347,10 +348,22 @@ go usb.New(port).Run(in)
 ```
 
 It takes USB keyboards and mice, also behind a hub or as a wireless receiver, and
-controllers for Xbox, PlayStation and Switch and most others. The device needs 5 V,
-which these boards may not put out; a hub with its own supply does. The ESP32-S3
+controllers for Xbox, PlayStation and Switch and most others. The ESP32-S3
 has only one USB port: with this, it is no serial port any more, and to flash the
 board you hold BOOT while you plug it in.
+
+The device needs 5 V, and the driver can't switch that on:
+
+- **Guition JC4880P443C:** the port beside "Full Speed USB" has 5 V as long as the other
+  one is powered. Don't use a hub with its own supply here: both ports share one 5 V
+  line, so it could feed your computer.
+- **Waveshare ESP32-P4 4.3":** "USB OTG" puts out no 5 V. The device's power has to come
+  from elsewhere, such as an OTG adapter with a power input. A controller with a battery
+  is found without it, but may stay in its wireless mode and send nothing.
+
+Both boards have USB-C ports that present themselves as a device, not as a computer. A
+hub with a USB-C plug may therefore stay off, and the one that was tried did on both. A
+USB-C to USB-A adapter and a hub with a USB-A plug should avoid that.
 
 **Bluetooth** is Bluetooth Low Energy, because these chips have nothing else:
 

@@ -125,6 +125,9 @@ func (h *hidDriver) tick(d *device, u *use) error {
 type xbox360 struct{}
 
 func (d *device) startXbox360(u *use, out *endpoint) error {
+	// Linux asks for this too, because some that others make need it to start.
+	// The answer doesn't matter, and some give none.
+	d.tryControl([]byte{0xC1, 1, 0, 1, 0, 0, 20, 0}, true, make([]byte, 20))
 	if out != nil {
 		d.send(out, []byte{1, 3, 6}) // the light of player 1, instead of blinking
 	}
