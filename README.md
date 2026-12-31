@@ -337,10 +337,11 @@ app.AddInput(in)
 
 > **What has been tried:** Bluetooth on the Waveshare 3.5B, with a Logitech mouse, an
 > 8BitDo keyboard and an 8BitDo Ultimate 2C Wireless controller. USB on the Guition
-> board, with the same controller and a keyboard. USB mice and hubs, USB on the ESP32-S3,
-> and Bluetooth on the ESP32-P4 boards have only passed their tests against pretend devices.
+> board, with the same controller and a keyboard, and on the Lyra Zero W with the
+> controller and a mouse, also both at once behind a second hub. USB on the ESP32-S3 and Bluetooth on the ESP32-P4
+> boards have only passed their tests against pretend devices.
 
-**USB** is for the ESP32-P4 and ESP32-S3:
+**USB** is for the ESP32-P4, ESP32-S3 and RK3506:
 
 ```go
 port, err := usb.Open() // input/usb
@@ -361,9 +362,14 @@ The device needs 5 V, and the driver can't switch that on:
   from elsewhere, such as an OTG adapter with a power input. A controller with a battery
   is found without it, but may stay in its wireless mode and send nothing.
 
-Both boards have USB-C ports that present themselves as a device, not as a computer. A
-hub with a USB-C plug may therefore stay off, and the one that was tried did on both. A
-USB-C to USB-A adapter and a hub with a USB-A plug should avoid that.
+- **Luckfox Lyra Zero W:** the USB host port has power. The Wi-Fi chip is on the same
+  hub, and its driver, `tiny_aic8800`, needs the port at high speed, so an app has
+  either USB input or Wi-Fi.
+
+The first two have USB-C ports that present themselves as a device, not as a computer. A
+hub with a USB-C plug may therefore stay off, and the one that was tried did on both.
+Adapters from USB-C to USB-A and back to USB-C between the board and the hub should help:
+with them, the Lyra found the same hub.
 
 **Bluetooth** is Bluetooth Low Energy, because these chips have nothing else:
 

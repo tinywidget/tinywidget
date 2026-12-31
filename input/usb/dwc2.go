@@ -1,4 +1,4 @@
-//go:build esp32p4 || esp32s3
+//go:build esp32p4 || esp32s3 || rk3506
 
 package usb
 
@@ -9,7 +9,7 @@ import (
 	"unsafe"
 )
 
-// The controllers of the ESP32-P4 and ESP32-S3 are both a Synopsys DWC2.
+// The controllers of the ESP32-P4, ESP32-S3 and RK3506 are all a Synopsys DWC2.
 // Register names are Synopsys's; dwc2Base and the PHYs are in the files for
 // the chips.
 const (
@@ -86,6 +86,7 @@ type dwc2 struct {
 // On the ESP32-P4 this is the high-speed port, which works at full speed. On
 // the ESP32-S3 it is the only one, on GPIO19 and GPIO20: from then on, there
 // is no USB serial, and to flash the board again, hold BOOT while resetting it.
+// On the RK3506 it is the second one.
 func Open() (Controller, error) {
 	startPHY()
 	time.Sleep(10 * time.Millisecond)
@@ -190,6 +191,9 @@ func (c *dwc2) Reset() (Speed, error) {
 }
 
 func (c *dwc2) Transfer(p *Pipe, data []byte, timeout time.Duration) (int, error) {
+	if behindHub(p) {
+		return c.slow(p, data, timeout)
+	}
 	if !p.Interrupt {
 		if len(data) > len(c.buf) {
 			n, err := c.Transfer(p, data[:len(c.buf)], timeout)
@@ -214,6 +218,40 @@ func (c *dwc2) Transfer(p *Pipe, data []byte, timeout time.Duration) (int, error
 		if err != nil || got < p.MaxPacket || total == len(data) {
 			return total, err
 		}
+	}
+}
+
+// behindHub returns whether p is of a low-speed device that a hub is between.
+func behindHub(p *Pipe) bool {
+	return p.Speed == Low && Speed(load(hprt0)>>17&3) == Full
+}
+
+// slow is Transfer for a low-speed device behind a hub. On the Lyra Zero W, a
+// mouse there never answered what was sent right after the start of a frame,
+// so this sends each packet well inside of one, and again if it is lost.
+func (c *dwc2) slow(p *Pipe, data []byte, timeout time.Duration) (int, error) {
+	total := 0
+	for start, lost := time.Now(), 0; ; {
+		n := min(len(data)-total, p.MaxPacket)
+		frame := load(hfir) & 0xFFFF
+		for wait := time.Now(); time.Since(wait) < 5*time.Millisecond; time.Sleep(20 * time.Microsecond) {
+			if left := load(hfnum) >> 16; left < frame/10*9 && left > frame/4 {
+				break
+			}
+		}
+		got, err := c.chunk(p, data[total:total+n], timeout)
+		if err == ErrBus && lost < 3 {
+			lost++
+			continue
+		}
+		total += got
+		if err == ErrNAK && total > 0 && time.Since(start) < timeout {
+			continue // the rest is still to come
+		}
+		if err != nil || got < p.MaxPacket || total == len(data) {
+			return total, err
+		}
+		lost = 0
 	}
 }
 
@@ -247,7 +285,11 @@ func (c *dwc2) chunk(p *Pipe, data []byte, timeout time.Duration) (int, error) {
 	store(hcsplt, 0)
 	store(hctsiz, uint32(p.PID)<<29|uint32(packets)<<19|uint32(size))
 	store(hcdma, uint32(start))
-	if p.Interrupt {
+	// The controller sends interrupt transfers at the start of a frame. To send
+	// one later, slow makes it a control transfer, which looks the same on the
+	// wire, but goes on by itself when the device has nothing.
+	later := p.Interrupt && behindHub(p)
+	if p.Interrupt && !later {
 		char |= interrupt << 18
 		if load(hfnum)&1 == 0 { // in the next frame
 			char |= chOddFrame
@@ -255,7 +297,14 @@ func (c *dwc2) chunk(p *Pipe, data []byte, timeout time.Duration) (int, error) {
 	}
 	store(hcchar, char)
 
-	halted := waitFor(hcint, intHalted, intHalted, timeout)
+	var halted bool
+	if later {
+		for start := time.Now(); !halted && load(hcint)&intNAK == 0 && time.Since(start) < timeout; time.Sleep(20 * time.Microsecond) {
+			halted = load(hcint)&intHalted != 0
+		}
+	} else {
+		halted = waitFor(hcint, intHalted, intHalted, timeout)
+	}
 	if !halted {
 		store(hcchar, load(hcchar)|chEnable|chDisable)
 		if !waitFor(hcint, intHalted, intHalted, 10*time.Millisecond) {

@@ -155,3 +155,18 @@ func TestNoRadio(t *testing.T) {
 	r.until("the end of USB", func() bool { return r.root.event.Get() == "USB stopped: unplugged" })
 	r.shot("no-radio")
 }
+
+func TestUSBOnly(t *testing.T) {
+	root := New(Config{USB: func(in *input.Devices) error {
+		in.Connect(input.Info{Name: "Mouse", Kind: hid.IsMouse}, nil)
+		return errors.New("no more")
+	}}).(*screen)
+	r := start(t, 480, 800, root)
+	r.until("the mouse", func() bool { return len(root.in.List()) == 1 })
+	r.until("the end", func() bool { return root.event.Get() == "USB stopped: no more" })
+	r.status("Ready")
+	if root.button.Get() != "" || root.busy.Get() {
+		t.Error("it offers Bluetooth")
+	}
+	r.shot("usb")
+}

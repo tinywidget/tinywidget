@@ -55,7 +55,7 @@ type screen struct {
 // Config is what the page needs of a board.
 type Config struct {
 	// Open starts the radio. It is called on a goroutine once the page is
-	// shown, so it can take its time.
+	// shown, so it can take its time. Without it, the page is about USB only.
 	Open func() (ble.Transport, error)
 	// Store keeps the paired devices. Without it, they have to be paired again
 	// after a restart.
@@ -66,6 +66,11 @@ type Config struct {
 
 // New builds the app's screen.
 func New(c Config) tw.Widget {
+	if c.Open == nil {
+		s := newScreen(nil)
+		s.usb = c.USB
+		return s
+	}
 	s := newScreen(func(e events) (host, error) {
 		t, err := c.Open()
 		if err != nil {
@@ -86,7 +91,14 @@ func newScreen(open func(events) (host, error)) *screen {
 		busy: tw.NewValue(true), asking: tw.NewValue(false), digits: tw.NewValue(""), typeOn: tw.NewValue(""),
 		list: tw.NewValue(0), event: tw.NewValue("Press a key, or move something."),
 	}
-	s.AppBar = &tw.AppBar{Title: "Bluetooth"}
+	title := "Bluetooth"
+	if open == nil {
+		title = "USB"
+		s.busy.Set(false)
+		s.status.Set("Ready")
+		s.hint.Set("Plug in a keyboard, a mouse or a game controller.")
+	}
+	s.AppBar = &tw.AppBar{Title: title}
 	s.Body = &tw.Builder{Builder: func(t *tw.Theme) tw.Widget {
 		return &tw.SingleChildScrollView{Child: &tw.Padding{Padding: tw.All(t.Px(24)), Child: &tw.Column{
 			CrossAxisAlignment: tw.CrossAxisStretch,
@@ -136,7 +148,9 @@ func (s *screen) Mount() {
 		return false
 	}
 	s.in.OnGamepad = func(g *input.Gamepad) bool { s.event.Set(describe(g)); return false }
-	go s.run(app)
+	if s.open != nil {
+		go s.run(app)
+	}
 	if s.usb != nil {
 		go func() {
 			if err := s.usb(s.in); err != nil {

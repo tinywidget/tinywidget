@@ -271,8 +271,13 @@ Wireless controller over Bluetooth, and they work. The same controller and a
 keyboard work over USB on the Guition board. On the Waveshare P4 it is found but sends nothing,
 because the port puts out no 5 V. A hub with a USB-C plug that works on a PC was
 found on neither board, on the Waveshare not by ESP-IDF's example either; the
-likely reason is that the boards' CC pins present a device. Still to do: a USB
-mouse and USB-A hub, USB on the ESP32-S3, Bluetooth on the ESP32-P4
+likely reason is that the boards' CC pins present a device: the Lyra found the
+same hub through adapters to USB-A and back, which don't pass those pins on. On the Lyra Zero
+W, the controller and a USB mouse work through the board's own hub. That mouse,
+a low-speed device, never answered what was sent right after the start of a
+frame; `slow` in `input/usb/dwc2.go` avoids that. Still to do: using USB input
+and Wi-Fi together on the Lyra (the driver runs the port at full speed, the Wi-Fi
+driver at high speed), a USB-A hub on the ESP32-P4, USB on the ESP32-S3, Bluetooth on the ESP32-P4
 boards, how much scanning costs the frame rate and Wi-Fi, and storing the paired
 devices on the boards.
 
