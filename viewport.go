@@ -134,6 +134,14 @@ func (v *viewport) hidden(y0, y1 int) int {
 	return 0
 }
 
+// onPull is what wants to know how far a finger pulled, or nil.
+func (v *viewport) onPull() func(by int) {
+	if s, ok := v.src.(*SingleChildScrollView); ok {
+		return s.OnPull
+	}
+	return nil
+}
+
 func (v *viewport) canScroll() bool { return v.pos.Content > v.pos.View }
 
 // onScreen reports whether the view's page can be seen.

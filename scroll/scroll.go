@@ -16,6 +16,7 @@ const (
 	stretch      = 0.55   // resistance when pulling past an end
 	minSpeed     = 15.0   // px/s; slower than this counts as stopped
 	maxSpeed     = 6000.0 // px/s
+	pullAhead    = 0.05   // seconds that a flick counts on in Pulled
 	sampleWindow = 0.08   // seconds of finger movement that set the flick speed
 )
 
@@ -36,6 +37,7 @@ type Scroller struct {
 	goal    float32 // where ScrollTo is going
 	seeking bool
 
+	pulled  float32 // see Pulled
 	nudged  bool    // Moving is true until the next Step
 	grabPos float32 // unstretched position when the finger landed
 	grabY   float32
@@ -59,7 +61,7 @@ func (s *Scroller) clamp(p float32) float32 { return min(max(p, 0), s.max()) }
 
 // Press puts a finger down at y. It also catches a gliding list.
 func (s *Scroller) Press(y float32) {
-	s.held, s.vel, s.seeking = true, 0, false
+	s.held, s.vel, s.seeking, s.pulled = true, 0, false, 0
 	s.grabY, s.lastY = y, y
 	s.grabPos = s.unband(s.pos)
 	s.n = 0
@@ -86,10 +88,21 @@ func (s *Scroller) Release() {
 	if dt := last.t - first.t; dt > 0 {
 		s.vel = min(max((first.y-last.y)/dt, -maxSpeed), maxSpeed)
 	}
+	if over := s.lastY - s.grabY - s.grabPos; over > 0 {
+		if s.grabPos <= 0 { // or a flick back to the start would count as one past it
+			over += -s.vel * pullAhead
+		}
+		s.pulled = max(over, 0)
+	}
 	if s.Snap > 0 {
 		s.snap()
 	}
 }
+
+// Pulled is how far the last finger was past the start when it let go, in
+// pixels that it moved. That is more than the list moved, which resists. A
+// quick one that began at the start counts for a bit more.
+func (s *Scroller) Pulled() float32 { return s.pulled }
 
 // snap goes on to the page that the finger meant.
 func (s *Scroller) snap() {

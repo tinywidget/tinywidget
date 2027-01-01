@@ -166,6 +166,10 @@ type SingleChildScrollView struct {
 	HideScrollBar   bool // of a vertical one; a horizontal one never has any
 	// OnScroll is called when the offset has changed, before the next layout.
 	OnScroll func(offset int)
+	// OnPull is called when a finger lets go of a vertical one that it has
+	// pulled down past its start, with the pixels it has pulled for. It can
+	// close the page if that is enough, for example.
+	OnPull func(by int)
 
 	view viewport
 

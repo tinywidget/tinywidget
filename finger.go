@@ -59,7 +59,7 @@ func (a *App) readPointer(now time.Time) {
 				a.setPlace(f.target) // keys go on from here
 			}
 		}
-		if f.view != nil && !f.view.canScroll() {
+		if f.view != nil && !f.view.canScroll() && f.view.onPull() == nil {
 			f.view = nil
 		}
 		if f.strip != nil && !f.strip.view.canScroll() {
@@ -105,6 +105,11 @@ func (a *App) readPointer(now time.Time) {
 		f.down = false
 		if f.dragging != nil {
 			f.dragging.Release()
+			if by := int(f.dragging.Pulled()); by > 0 && !f.sideways {
+				if pulled := f.view.onPull(); pulled != nil {
+					pulled(by)
+				}
+			}
 			break
 		}
 		if !f.told {

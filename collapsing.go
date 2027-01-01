@@ -26,6 +26,7 @@ type CollapsingScrollView struct {
 	Child                Widget
 	HideScrollBar        bool
 	OnScroll             func(offset int)
+	OnPull               func(by int) // see SingleChildScrollView
 
 	view SingleChildScrollView
 	col  Column
@@ -39,6 +40,7 @@ func (s *CollapsingScrollView) Mount() {
 		Children: []Widget{&s.gap, s.Child},
 	}
 	s.view.Child, s.view.HideScrollBar, s.view.OnScroll = &s.col, s.HideScrollBar, s.scrolled
+	s.view.OnPull = s.OnPull
 	s.tell()
 }
 
