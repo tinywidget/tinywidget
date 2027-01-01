@@ -212,6 +212,7 @@ func main() {
 	board, err := lyra.Open()
 	if err == nil {
 		p, in := newPage(), input.New()
+		in.TouchTurns = 1 // a touchscreen stands on its side too
 		app := tw.NewApp(board, board, p)
 		app.AddInput(in)
 		go p.run(app, in)

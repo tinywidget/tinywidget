@@ -1,4 +1,4 @@
-// Package input lets keyboards, mice and game controllers work a tinywidget
+// Package input lets keyboards, mice, touchscreens and game controllers work a tinywidget
 // app. This part is the same for all of them; packages usb and ble in here
 // find the devices.
 //
@@ -7,7 +7,8 @@
 //	go usbHost.Run(in)
 //
 // A keyboard types into text fields, and its arrows, Tab, Enter and Escape
-// move through the app. A mouse gets an arrow on the screen. A controller
+// move through the app. A mouse gets an arrow on the screen. A
+// touchscreen covers the whole display, and one finger counts. A controller
 // moves the focus with its cross or left stick; A presses, B goes back, X
 // deletes, and the shoulder buttons go to the widget before and after.
 //
@@ -70,6 +71,10 @@ type Devices struct {
 	MouseSpeed float32 // pixels for a step of the mouse; 1 if 0
 	WheelStep  int     // pixels for a notch of the wheel; a row of a list if 0
 
+	// TouchTurns turns what touchscreens say, by so many quarters clockwise, for
+	// one that doesn't stand like the picture. -1 is a quarter to the left.
+	TouchTurns int
+
 	// OnChange is called when a device came or went.
 	OnChange func()
 	// OnKey sees every key first. If it returns true, the key does nothing
@@ -102,6 +107,7 @@ const (
 	eventWheel                  // a: notches, up if positive
 	eventMouse                  // a: button from 0, b: 1 if down
 	eventPad                    // pad
+	eventTouch                  // a, b: x and y in 1/65536 of the screen, down
 	eventGone
 )
 
@@ -109,6 +115,7 @@ type event struct {
 	dev  *Device
 	kind eventKind
 	a, b int
+	down bool
 	pad  Gamepad
 }
 
@@ -125,6 +132,7 @@ type Device struct {
 	next    [8]uint32
 	buttons uint32
 	pad     Gamepad
+	touch   touch
 
 	// What the app's goroutine knows.
 	held       [8]uint32
@@ -215,6 +223,9 @@ func (in *Devices) add(e event, needed bool) {
 		last := &in.events[n-1]
 		if last.dev == e.dev && last.kind == e.kind {
 			switch {
+			case e.kind == eventTouch && last.down && e.down && n > 1 && in.events[n-2].kind == eventTouch && in.events[n-2].down:
+				last.a, last.b = e.a, e.b // only where it went, not where it began
+				return
 			case e.kind == eventMove || e.kind == eventWheel:
 				last.a += e.a
 				last.b += e.b
@@ -255,6 +266,7 @@ func (d *Device) report(id uint8, b []byte) {
 	clear(d.next[:])
 	buttons := d.buttons
 	g := d.pad
+	var t touchReport
 	for i := range d.hid.Fields {
 		f := &d.hid.Fields[i]
 		if f.Report != id {
@@ -297,6 +309,8 @@ func (d *Device) report(id uint8, b []byte) {
 			case hid.Wheel:
 				mouse, wheel = true, wheel+int(v)
 			}
+		case f.App == hid.TouchScreen:
+			t.field(f, b)
 		case d.pads != nil && (f.App == hid.Gamepad || f.App == hid.Joystick):
 			pad = true
 			for j := range f.Count {
@@ -315,6 +329,9 @@ func (d *Device) report(id uint8, b []byte) {
 	if pad {
 		d.pads.end(&g)
 		d.Pad(g)
+	}
+	if t.n[fieldTip] > 0 {
+		d.fingers(&t)
 	}
 }
 
@@ -462,6 +479,9 @@ func (in *Devices) handle(a *tw.App, e *event, now time.Time) {
 		}
 	case eventPad:
 		in.gamepad(a, d, &e.pad, now)
+	case eventTouch:
+		x, y := in.turn(e.a, e.b)
+		a.Touch(x, y, e.down)
 	case eventGone:
 		in.release(a, d, now)
 	}
@@ -476,6 +496,10 @@ func (in *Devices) release(a *tw.App, d *Device, now time.Time) {
 	}
 	if d.mouse&1 != 0 {
 		a.MouseButton(false)
+	}
+	if d.touch.down {
+		x, y := in.turn(d.touch.x, d.touch.y)
+		a.Touch(x, y, false)
 	}
 	if d.Kind&hid.IsGamepad != 0 {
 		in.gamepad(a, d, &Gamepad{Name: d.Name, Vendor: d.Vendor, Product: d.Product}, now)

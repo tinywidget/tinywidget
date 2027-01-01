@@ -18,6 +18,7 @@ import (
 )
 
 func wired(in *input.Devices) error {
+	in.TouchTurns = 1 // a touchscreen stands on its side too
 	h, err := usb.Open()
 	if err != nil {
 		return err

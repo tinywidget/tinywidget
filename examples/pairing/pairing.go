@@ -284,6 +284,8 @@ func kind(k hid.Kind) string {
 		return "a keyboard"
 	case k&hid.IsMouse != 0:
 		return "a mouse"
+	case k&hid.IsTouch != 0:
+		return "a touchscreen"
 	}
 	return "something else"
 }

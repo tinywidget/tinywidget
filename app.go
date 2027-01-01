@@ -70,6 +70,7 @@ type App struct {
 	buttons     []hardButton
 	inputs      []Input
 	mouse       mouse
+	touch       touch
 	// realKeyboard keeps the one on the screen away.
 	realKeyboard bool
 

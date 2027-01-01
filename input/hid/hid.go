@@ -1,4 +1,4 @@
-// Package hid reads the reports of keyboards, mice and game controllers. A
+// Package hid reads the reports of keyboards, mice, touchscreens and game controllers. A
 // device describes them itself, in the same way over USB and Bluetooth.
 package hid
 
@@ -12,6 +12,7 @@ const (
 	PageLED        = 0x08
 	PageButton     = 0x09
 	PageConsumer   = 0x0C
+	PageDigitizer  = 0x0D
 )
 
 // Usages, with the page in the upper half.
@@ -32,6 +33,10 @@ const (
 
 	Accelerator = PageSimulation<<16 | 0xC4
 	Brake       = PageSimulation<<16 | 0xC5
+
+	TouchScreen = PageDigitizer<<16 | 0x04
+	Tip         = PageDigitizer<<16 | 0x42 // the finger touches
+	Contact     = PageDigitizer<<16 | 0x51 // a number that a finger keeps until it is up
 )
 
 // Kind is a set of what a device is. One that is several things at once, such
@@ -42,6 +47,7 @@ const (
 	IsKeyboard Kind = 1 << iota
 	IsMouse
 	IsGamepad
+	IsTouch // a touchscreen
 )
 
 // Field is a row of Count equal values in a report.
@@ -265,6 +271,8 @@ func (m *Map) fields(f Field) {
 		m.Kind |= IsMouse
 	case (f.App == Gamepad || f.App == Joystick) && f.First>>16 == PageButton:
 		m.Kind |= IsGamepad
+	case f.App == TouchScreen && f.First == X && !f.Relative && f.Max > f.Min:
+		m.Kind |= IsTouch
 	}
 	m.Fields = append(m.Fields, f)
 }

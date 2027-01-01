@@ -168,7 +168,7 @@ func (a *App) nextMouse() mouseState {
 // goes on until it is up. ok is false if nothing is known.
 func (a *App) readPoint() (x, y int, down, mouse, ok bool) {
 	f, m := &a.finger, &a.mouse
-	if a.pointer != nil && !(f.down && f.mouse) {
+	if a.pointer != nil && !(f.down && (f.mouse || a.touch.seen.down)) {
 		var err error
 		if x, y, down, err = a.pointer.Read(); err != nil {
 			a.Stats.PointerErrors++
@@ -182,6 +182,12 @@ func (a *App) readPoint() (x, y int, down, mouse, ok bool) {
 		if f.down || down {
 			return x, y, down, false, ok
 		}
+	}
+	if s, ok := a.nextTouch(); ok {
+		if s.down {
+			a.HideMouse()
+		}
+		return s.at.X, s.at.Y, s.down, false, true
 	}
 	if m.on || len(m.queued) > 0 || f.mouse {
 		s := a.nextMouse()

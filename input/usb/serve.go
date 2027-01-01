@@ -29,7 +29,7 @@ type Descriptor struct {
 	Speed           Speed
 }
 
-// ErrOther means that a device is no keyboard, mouse or game controller.
+// ErrOther means that a device is no keyboard, mouse, touchscreen or game controller.
 var ErrOther = errors.New("usb: not an input device")
 
 // Serve passes what a device says to in, until it is disconnected. Then it

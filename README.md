@@ -334,13 +334,16 @@ app.AddInput(in)
 - A **keyboard** types into the field with the focus, and the on-screen keyboard
   stays away. Tab, the arrows, Enter and Escape work without a touchscreen.
   `in.Layout` is `input.US` or `input.UK`.
+- A **touchscreen** on USB covers the whole display, and one finger counts. If it doesn't
+  stand like the picture, set `in.TouchTurns`, in quarters clockwise.
 - A **game controller** moves the focus: the cross or left stick to go somewhere, A to
   press, B to go back. For a game, read `in.Gamepad(0)`, or set `in.OnGamepad`.
 
 > **What has been tried:** Bluetooth on the Waveshare 3.5B, with a Logitech mouse, an
 > 8BitDo keyboard and an 8BitDo Ultimate 2C Wireless controller. USB on the Guition
 > board, with the same controller and a keyboard, and on the Lyra Zero W with the
-> controller and a mouse, also both at once behind a second hub. USB on the ESP32-S3 and Bluetooth on the ESP32-P4
+> controller and a mouse, also both at once behind a second hub, and with the USB touch
+> of a 7" HDMI display, which often needs several tries to connect. USB on the ESP32-S3 and Bluetooth on the ESP32-P4
 > boards have only passed their tests against pretend devices.
 
 **USB** is for the ESP32-P4 and ESP32-S3:
@@ -357,7 +360,7 @@ port, err := usb.Open() // tinygo_rk3506/usb
 go usbinput.Run(port, in, other) // backend/lyra/usbinput; other gets the other devices
 ```
 
-It takes USB keyboards and mice, also behind a hub or as a wireless receiver, and
+It takes USB keyboards, mice and touchscreens, also behind a hub or as a wireless receiver, and
 controllers for Xbox, PlayStation and Switch and most others. The ESP32-S3
 has only one USB port: with this, it is no serial port any more, and to flash the
 board you hold BOOT while you plug it in.
