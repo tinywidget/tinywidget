@@ -361,7 +361,9 @@ go usbinput.Run(port, in, other) // backend/lyra/usbinput; other gets the other 
 ```
 
 It takes USB keyboards, mice and touchscreens, also behind a hub or as a wireless receiver, and
-controllers for Xbox, PlayStation and Switch and most others. The ESP32-S3
+controllers for Xbox, PlayStation and Switch and most others. On the Guition board a
+mouse behind a hub didn't start: devices as slow as most mice (1.5 Mbit/s) may need the port
+for themselves there. The ESP32-S3
 has only one USB port: with this, it is no serial port any more, and to flash the
 board you hold BOOT while you plug it in.
 
@@ -382,6 +384,22 @@ The first two have USB-C ports that present themselves as a device, not as a com
 hub with a USB-C plug may therefore stay off, and the one that was tried did on both.
 Adapters from USB-C to USB-A and back to USB-C between the board and the hub should help:
 with them, the Lyra found the same hub.
+
+**Loudspeakers** on USB play on the ESP32-P4, with `input/usb/audio`. They have to be at the
+port or behind a hub, and follow USB audio class 1, as most simple ones do:
+
+```go
+host := usb.New(port)
+host.OnDevice = func(d *usb.Connected) { // before Run; gets every device but hubs
+	if audio.Is(d) {
+		speaker, err := audio.Open(d, 48000, 4096) // frames a second, and that wait at most
+		// speaker.Write takes samples, and speaker.Buttons tells about its buttons.
+	}
+}
+```
+
+The sound goes on for 160 ms while the program does something else. `backend/jc4880/cmd/audiotest`
+plays soft tones. Tried with one pair on the Guition board: no gap in 40 seconds of music.
 
 **Bluetooth** is Bluetooth Low Energy, because these chips have nothing else:
 

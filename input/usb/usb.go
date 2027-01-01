@@ -79,6 +79,10 @@ type Host struct {
 	// the goroutine of Run.
 	OnError func(what string, err error)
 
+	// OnDevice, if set, gets every device but hubs, also those that are no input
+	// devices, for what else they can do. It is called on the goroutine of Run.
+	OnDevice func(d *Connected)
+
 	c    Controller
 	in   *input.Devices
 	root port
@@ -191,12 +195,14 @@ type device struct {
 	class           uint8
 	config          uint8
 	name            string
+	raw             []byte // the configuration descriptor
 	interfaces      []iface
 
 	hub    *hub
 	uses   []*use
 	errors int // in a row
 	broken bool
+	other  *Connected
 }
 
 // use is one of the device's interfaces that is listened to.
@@ -224,6 +230,10 @@ func (h *Host) start(speed Speed) (*device, error) {
 			err = d.startHub()
 		} else {
 			err = d.startDrivers()
+			if err == nil && h.OnDevice != nil {
+				d.other = &Connected{d: d}
+				h.OnDevice(d.other)
+			}
 		}
 	}
 	if err != nil {
@@ -248,6 +258,9 @@ func (d *device) close() {
 		}
 	}
 	d.uses = nil
+	if d.other != nil {
+		d.other.close()
+	}
 	if d.address != 0 {
 		d.h.used[d.address/32] &^= 1 << (d.address % 32)
 	}
@@ -282,6 +295,9 @@ func (d *device) step(now time.Time) {
 		if d.broken {
 			return
 		}
+	}
+	if d.other != nil && d.other.Each != nil {
+		d.other.Each(now)
 	}
 }
 
@@ -340,7 +356,7 @@ func (d *device) identify() error {
 	if err := d.descriptor(2, 0, 0, config); err != nil {
 		return err
 	}
-	d.config = config[5]
+	d.config, d.raw = config[5], config
 	var err error
 	if d.interfaces, err = parseConfig(config, d.speed); err != nil {
 		return err
