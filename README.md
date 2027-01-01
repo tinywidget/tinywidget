@@ -40,7 +40,7 @@ and what comes next.
 | Sunton ESP32-3248S035C | ESP32, no PSRAM | 320x480 | `backend/sunton/s3248s035c` | `sunton-3248s035c` | scrolls at about 19 frames a second |
 | Seeed XIAO RP2350 with a 2.25" ST7789P3 | RP2350 | 284x76, no touch | `backend/xiao/tft76x284` | TinyGo's `xiao-rp2350` | sends a whole picture in 9.3 ms |
 | Luckfox Lyra Zero W with an 800x480 Raspberry Pi 7" display | RK3506B | 480x800 | `backend/lyra` | see [tinygo_rk3506](https://github.com/tinywidget/tinygo_rk3506) | scrolls at the display's 60 frames a second |
-| Radxa ZERO 3E with an HDMI monitor | RK3566 | the monitor's, up to 1920x1080 | `backend/radxa` | with tinygo_rk3566, not published yet | tried at 800x480, with a keyboard and a gamepad |
+| Radxa ZERO 3E with an HDMI monitor | RK3566 | the monitor's, up to 1920x1080 | `backend/radxa` | with tinygo_rk3566, not published yet | tried at 800x480, with a keyboard, a gamepad, a mouse and a webcam |
 
 ## Made with it
 
