@@ -182,6 +182,7 @@ func mount(app *App, l *layer, parent *Node, w Widget) {
 	n.opaquer, _ = w.(Opaquer)
 	n.drawn = paint.Rect{}
 	n.needsLayout, n.needsPaint = true, true
+	app.mountTicker(w)
 	if m, ok := w.(Mounter); ok {
 		m.Mount()
 	}
@@ -201,6 +202,7 @@ func unmount(w Widget) {
 	if u, ok := w.(Unmounter); ok {
 		u.Unmount()
 	}
+	w.Base().app.unmountTicker(w)
 	w.Base().loseFocus()
 	w.Base().app = nil
 }

@@ -1,8 +1,16 @@
 package paint
 
+import "github.com/tinywidget/tinywidget/meter"
+
 // RRectOutline paints a line of the given width along the inside of a
 // rectangle with smooth rounded corners. See RRect for the radius.
 func (c *Canvas) RRectOutline(r Rect, radius, width int, col Color) {
+	k := meter.Enter(meter.Fill)
+	c.doRRectOutline(r, radius, width, col)
+	meter.Leave(k)
+}
+
+func (c *Canvas) doRRectOutline(r Rect, radius, width int, col Color) {
 	width = min(width, (r.W()+1)/2, (r.H()+1)/2)
 	if width <= 0 || !col.Set() {
 		return

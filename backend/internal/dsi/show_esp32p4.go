@@ -17,6 +17,16 @@ import (
 // Call it after Start. Like NewVideo's framebuffer, fb must be exactly one
 // frame, 8-byte aligned, and written back from the CPU caches.
 func (v *Video) Show(fb []uint16) error {
+	if err := v.Queue(fb); err != nil {
+		return err
+	}
+	WaitFrame()
+	return nil
+}
+
+// Queue is Show without the waiting. The previous framebuffer is free once
+// Frames has gone up.
+func (v *Video) Queue(fb []uint16) error {
 	if len(fb) != len(v.fb) {
 		return ErrFrameSize
 	}
@@ -29,9 +39,11 @@ func (v *Video) Show(fb []uint16) error {
 	(*volatile.Register32)(unsafe.Pointer(lliAddr + sramUncached)).Set(uint32(addr))
 	riscv.Asm("fence")
 	v.fb = fb
-	WaitFrame()
 	return nil
 }
+
+// Frames counts the frames that the display has begun.
+func Frames() uint32 { return volatile.LoadUint32(&framesDone) }
 
 // WaitFrame waits until the display starts its next frame. Other goroutines
 // run meanwhile: TinyGo only switches when the running one lets it.

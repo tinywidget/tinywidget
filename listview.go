@@ -163,6 +163,9 @@ type SingleChildScrollView struct {
 	Node
 	ScrollDirection Axis // can't change while the widget is on a page
 	Child           Widget
+	HideScrollBar   bool // of a vertical one; a horizontal one never has any
+	// OnScroll is called when the offset has changed, before the next layout.
+	OnScroll func(offset int)
 
 	view viewport
 
@@ -179,6 +182,13 @@ func (s *SingleChildScrollView) Offset() int { return s.view.offset }
 // ScrollTo moves smoothly until the offset is at, or as close to that as the
 // ends allow.
 func (s *SingleChildScrollView) ScrollTo(at int) { s.view.pos.ScrollTo(float32(at)) }
+
+// JumpTo goes to an offset at once.
+func (s *SingleChildScrollView) JumpTo(at int) {
+	p := &s.view.pos
+	p.Jump(min(max(float32(at), 0), max(p.Content-p.View, 0)))
+	p.Nudge()
+}
 
 func (s *SingleChildScrollView) sideways() bool { return s.ScrollDirection == Horizontal }
 
@@ -260,6 +270,9 @@ func (s *SingleChildScrollView) tick(now time.Time) {
 		s.Child.Base().pos.X = -at
 		s.view.offset = at
 		s.moved = true
+		if s.OnScroll != nil {
+			s.OnScroll(at)
+		}
 		s.layer.damage.add(s.abs.Intersect(s.layer.bounds)) // what is behind it stays
 	}
 }

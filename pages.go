@@ -14,6 +14,7 @@ type page struct {
 	level int   // how many are below it
 	shown bool  // some of it can be seen
 	at    place // the widget for the keyboard and buttons
+	up    bool  // it came from the bottom
 	modal bool  // a dialog: what is below shows through, darker
 
 	below paint.Image // for a dialog: the picture of what is below it
@@ -32,19 +33,28 @@ type slide struct {
 	img     paint.Image
 	out     bool
 	t       float32 // seconds since it began
-	x       int     // where the page's left side is
+	at      int     // where the page's left side is, or its top
+	up      bool    // it comes from the bottom
 	arrived int     // frames since it is where it is going
 }
 
 // Push shows w on top of the present page. Pop goes back.
-func (a *App) Push(w Widget) {
+func (a *App) Push(w Widget) { a.push(w, false) }
+
+// PushUp is Push for a page that comes up from the bottom, and goes back there
+// with Pop: Flutter's fullscreenDialog.
+func (a *App) PushUp(w Widget) { a.push(w, true) }
+
+func (a *App) push(w Widget, up bool) {
 	a.leavePage()
 	p := a.addPage(w, false)
+	p.up = up
 	if a.bands != nil { // no layer to slide
 		a.screen.mark(a.screen.bounds)
 		return
 	}
-	a.slide = slide{page: p, x: a.screen.bounds.X1}
+	a.slide = slide{page: p, up: up}
+	a.slide.at = a.slide.way(a)
 	a.updateShown()
 }
 
@@ -63,7 +73,7 @@ func (a *App) Pop() {
 		a.dropPage(p)
 		a.screen.mark(a.screen.bounds)
 	} else {
-		a.slide = slide{page: p, out: true}
+		a.slide = slide{page: p, out: true, up: p.up}
 	}
 	a.updateShown()
 }
@@ -174,11 +184,27 @@ func (a *App) endSlide() {
 	a.updateShown()
 }
 
+// way is how far the page has to go.
+func (s *slide) way(a *App) int {
+	if s.up {
+		return a.screen.bounds.Y1
+	}
+	return a.screen.bounds.X1
+}
+
+// shift is where the page's top left corner is.
+func (s *slide) shift() paint.Point {
+	if s.up {
+		return paint.Point{Y: s.at}
+	}
+	return paint.Point{X: s.at}
+}
+
 func (s *slide) tick(a *App, dt float32) {
 	if s.page == nil {
 		return
 	}
-	w := a.screen.bounds.X1
+	w := s.way(a)
 	switch s.arrived {
 	case 1:
 		// The last frame is in one framebuffer only. While the layer is still
@@ -207,8 +233,14 @@ func (s *slide) tick(a *App, dt float32) {
 	if s.out {
 		x = w - x
 	}
-	a.screen.mark(paint.Rect{X0: min(x, s.x), X1: w, Y1: a.screen.bounds.Y1})
-	s.x = x
+	r := a.screen.bounds
+	if s.up {
+		r.Y0 = min(x, s.at)
+	} else {
+		r.X0 = min(x, s.at)
+	}
+	a.screen.mark(r)
+	s.at = x
 	if left == 0 {
 		s.arrived = 1
 	}
@@ -262,7 +294,7 @@ func (a *App) collect() {
 				if a.slide.img.Pix != nil {
 					a.render(a.slide.img, p, r)
 				}
-				a.screen.mark(r.Add(paint.Point{X: a.slide.x}))
+				a.screen.mark(r.Add(a.slide.shift()))
 			default:
 				// Dialogs above it have a picture of it.
 				for _, q := range a.shown[i+1:] {
@@ -291,12 +323,16 @@ func (a *App) paintPages(clip paint.Rect) {
 		top = a.pages[len(a.pages)-2]
 	}
 	under, over := clip, clip
-	under.X1, over.X0 = min(under.X1, s.x), max(over.X0, s.x)
+	if s.up {
+		under.Y1, over.Y0 = min(under.Y1, s.at), max(over.Y0, s.at)
+	} else {
+		under.X1, over.X0 = min(under.X1, s.at), max(over.X0, s.at)
+	}
 	if !under.Empty() {
 		a.paintPage(top, under)
 	}
 	if !over.Empty() && s.img.Pix != nil {
-		a.copyTo(over, s.img, over.Add(paint.Point{X: -s.x}))
+		a.copyTo(over, s.img, over.Add(paint.Point{X: -s.shift().X, Y: -s.shift().Y}))
 	}
 }
 

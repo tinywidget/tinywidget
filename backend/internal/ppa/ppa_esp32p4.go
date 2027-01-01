@@ -125,6 +125,15 @@ func Configure() {
 //
 // Other goroutines run while Copy waits, but only one may call it at a time.
 func Copy(e Engine, dst Image, dx, dy int, src Image, sx, sy, w, h int) error {
+	if err := Start(e, dst, dx, dy, src, sx, sy, w, h); err != nil {
+		return err
+	}
+	return Wait()
+}
+
+// Start is Copy without the waiting. Call Wait before the next Start, and before
+// touching either block.
+func Start(e Engine, dst Image, dx, dy int, src Image, sx, sy, w, h int) error {
 	if err := src.check(sx, sy, w, h); err != nil {
 		return err
 	}
@@ -177,6 +186,11 @@ func Copy(e Engine, dst Image, dx, dy int, src Image, sx, sy, w, h int) error {
 		p.SR_SCAL_ROTATE.Set(scale1 | 1<<27) // start
 	}
 
+	return nil
+}
+
+// Wait waits for what Start began.
+func Wait() error {
 	for start := time.Now(); ; {
 		in, out := reg(inIntRaw).Get(), reg(outIntRaw).Get()
 		switch {

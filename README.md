@@ -540,7 +540,9 @@ a field or a dialog:
 ```
 
 Fonts are pictures of letters, so there are only the sizes in
-`github.com/tinywidget/tinywidget/paint/fonts`, and `tools/genfont` makes others.
+`github.com/tinywidget/tinywidget/paint/fonts`, and `tools/genfont` makes others,
+with `-ttf` also from a font file of your own. A single Text can have its own
+`Font` and `Height`, the distance between its lines.
 
 Numbers in your own code are
 pixels and stay as they are. For ones that go with the sizes, use the theme's
@@ -561,7 +563,43 @@ as for a Container on top of a picture.
 converter. Flash is slow to read, so on the board an Image copies pictures of
 more than 32 KB to PSRAM when it first paints them; that takes about 35 ms for
 480x400 pixels. For curves and gradients in a widget of your own, the canvas
-has `Polyline` and `Gradient`.
+has `Polyline`, `Gradient` and `Fade`.
+
+A picture with a `Palette` of up to 256 colours takes one byte for each pixel,
+half as much flash. A `paint.Cutout` is for illustrations made of areas in single
+colours: it keeps runs of equal pixels, takes a small part of the flash, and
+can be drawn at any size. A widget that paints a big picture itself passes it through
+a `PictureCopy`, for the same copy in PSRAM that an Image makes.
+
+**Speed:** a display with little fast memory, such as the ESP32-P4 boards, paints big
+opaque widgets there, a strip of a few rows at a time. So `Paint` may be called
+often for one frame, with a small `Clip`. Leave out what `Canvas.Sees` says isn't in it,
+if working out where it goes takes time. To darken or colour a picture, use
+`TintedIn` or `TintedScaled` instead of a `Fill` on top. TinyGo's `-opt=2` makes painting
+faster. A program built with `-tags meter` can tell where the time goes: see
+package `meter`.
+
+**Movement:** a widget with a `Tick` method is a `Ticker`: the app calls it before
+each frame while its page can be seen. An `Animation` is a number that goes to
+another in some time. Neither needs memory while it moves:
+
+```go
+type door struct {
+	tw.Node
+	open tw.Animation // door.open.To(1) opens it
+}
+
+func (d *door) Tick(dt time.Duration) {
+	if d.open.Tick(dt) {
+		d.MarkPaint()
+	}
+}
+```
+
+**Swiping:** a `PageView` shows one child at a time. For pages whose parts move at
+different speeds, a widget of your own can keep a `scroll.Pager`, which follows
+the finger and settles on a page. The header of a `CollapsingScrollView` gets lower
+as one scrolls; if it is a `Collapser`, it is told how far.
 
 **Text** can have the characters of ASCII and Latin-1 and `– — ‘ ’ “ ” … • €`.
 Others show as a box.
@@ -579,7 +617,7 @@ lists the icons, and `go doc -all ./paint` has colours and drawing.
 | Group | Widgets |
 | --- | --- |
 | Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Visibility, Builder, ValueListenableBuilder, AnimatedValueListenableBuilder, Themed |
-| Scrolling | ListView, SingleChildScrollView |
+| Scrolling | ListView, SingleChildScrollView, CollapsingScrollView, PageView |
 | Display | Text, Image, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator |
 | Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField |
 | Pages | Scaffold, AppBar, ListTile, AlertDialog |
@@ -592,7 +630,11 @@ Differences from Flutter, besides `Value`:
   AnimatedContainer and its relatives.
 - There is no Positioned: in a Stack, use Align or Padding.
 - LinearProgressIndicator counts in percent.
-- An Image doesn't scale its picture.
+- An Image shows its picture pixel for pixel, unless `Fit` says otherwise. It
+  doesn't smooth a scaled one, so a picture of the right size looks best.
+- CollapsingScrollView does the work of a CustomScrollView with a pinned
+  SliverAppBar. There are no other slivers.
+- `PushUp` is Push with `fullscreenDialog`.
 - Of scroll views, only a SingleChildScrollView can be Horizontal. It can be
   inside a vertical one, but a vertical one can't be inside another.
 - A vertical scroll view has the theme's Surface as its background, so nothing
