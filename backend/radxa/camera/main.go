@@ -88,6 +88,7 @@ func (p *page) run(app *tw.App, in *input.Devices) {
 					err = p.show(app, c)
 				}
 				if d.Gone() {
+					c.Stop() // gives its memory back
 					p.say(app, "Looking for a camera")
 					return
 				}
