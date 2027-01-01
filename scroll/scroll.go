@@ -94,13 +94,14 @@ func (s *Scroller) Release() {
 // snap goes on to the page that the finger meant.
 func (s *Scroller) snap() {
 	at := float64(s.pos / s.Snap)
-	start := math.Floor(float64(s.grabPos/s.Snap) + 0.5)
-	page := math.Floor(at + 0.5)
+	// Whole numbers: TinyGo 0.45 can't compile min and max of float64 for 32-bit ARM.
+	start := int(math.Floor(float64(s.grabPos/s.Snap) + 0.5))
+	page := int(math.Floor(at + 0.5))
 	switch {
 	case s.vel > flick*s.Snap:
-		page = min(math.Floor(at)+1, start+1)
+		page = min(int(math.Floor(at))+1, start+1)
 	case s.vel < -flick*s.Snap:
-		page = max(math.Ceil(at)-1, start-1)
+		page = max(int(math.Ceil(at))-1, start-1)
 	}
 	s.ScrollTo(float32(page) * s.Snap)
 }
