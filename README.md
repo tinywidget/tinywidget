@@ -343,11 +343,18 @@ app.AddInput(in)
 > controller and a mouse, also both at once behind a second hub. USB on the ESP32-S3 and Bluetooth on the ESP32-P4
 > boards have only passed their tests against pretend devices.
 
-**USB** is for the ESP32-P4, ESP32-S3 and RK3506:
+**USB** is for the ESP32-P4 and ESP32-S3:
 
 ```go
 port, err := usb.Open() // input/usb
 go usb.New(port).Run(in)
+```
+
+and for the Luckfox Lyra Zero W, where Wi-Fi and a camera can use the port at the same time:
+
+```go
+port, err := usb.Open() // tinygo_rk3506/usb
+go usbinput.Run(port, in, other) // backend/lyra/usbinput; other gets the other devices
 ```
 
 It takes USB keyboards and mice, also behind a hub or as a wireless receiver, and
@@ -364,11 +371,9 @@ The device needs 5 V, and the driver can't switch that on:
   from elsewhere, such as an OTG adapter with a power input. A controller with a battery
   is found without it, but may stay in its wireless mode and send nothing.
 
-- **Luckfox Lyra Zero W:** the USB host port has power. The Wi-Fi chip is on the same
-  hub, and its driver, `tiny_aic8800`, needs the port at high speed, so an app has
-  either USB input or Wi-Fi.
-  `backend/lyra/camera` shows the live picture of a USB webcam instead, 640x480 at
-  30 pictures a second. While it runs, USB input and Wi-Fi don't work.
+- **Luckfox Lyra Zero W:** the USB host port has power. `backend/lyra/camera` shows the
+  live picture of a USB webcam, 640x480 at 30 pictures a second, and takes input from the
+  same hub.
 
 The first two have USB-C ports that present themselves as a device, not as a computer. A
 hub with a USB-C plug may therefore stay off, and the one that was tried did on both.

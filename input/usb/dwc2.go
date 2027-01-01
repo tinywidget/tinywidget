@@ -1,4 +1,4 @@
-//go:build esp32p4 || esp32s3 || rk3506
+//go:build esp32p4 || esp32s3
 
 package usb
 
@@ -9,7 +9,7 @@ import (
 	"unsafe"
 )
 
-// The controllers of the ESP32-P4, ESP32-S3 and RK3506 are all a Synopsys DWC2.
+// The controllers of the ESP32-P4 and ESP32-S3 are both a Synopsys DWC2.
 // Register names are Synopsys's; dwc2Base and the PHYs are in the files for
 // the chips.
 const (
@@ -86,7 +86,6 @@ type dwc2 struct {
 // On the ESP32-P4 this is the high-speed port, which works at full speed. On
 // the ESP32-S3 it is the only one, on GPIO19 and GPIO20: from then on, there
 // is no USB serial, and to flash the board again, hold BOOT while resetting it.
-// On the RK3506 it is the second one.
 func Open() (Controller, error) {
 	startPHY()
 	time.Sleep(10 * time.Millisecond)

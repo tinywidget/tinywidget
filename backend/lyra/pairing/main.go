@@ -10,20 +10,19 @@ package main
 import (
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/backend/lyra"
+	"github.com/tinywidget/tinywidget/backend/lyra/usbinput"
 	"github.com/tinywidget/tinywidget/examples/pairing"
 	"github.com/tinywidget/tinywidget/input"
-	"github.com/tinywidget/tinywidget/input/usb"
+
+	"tinygo_rk3506/usb"
 )
 
 func wired(in *input.Devices) error {
-	c, err := usb.Open()
+	h, err := usb.Open()
 	if err != nil {
 		return err
 	}
-	h := usb.New(c)
-	h.OnError = func(what string, err error) { println("usb:", what+":", err.Error()) }
-	h.Run(in) // for good
-	return nil
+	return usbinput.Run(h, in, nil)
 }
 
 func main() {

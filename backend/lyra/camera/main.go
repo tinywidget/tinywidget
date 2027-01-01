@@ -10,11 +10,14 @@ package main
 import (
 	"errors"
 	"image"
+	"runtime"
 	"strconv"
 	"time"
 
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/backend/lyra"
+	"github.com/tinywidget/tinywidget/backend/lyra/usbinput"
+	"github.com/tinywidget/tinywidget/input"
 	"github.com/tinywidget/tinywidget/paint"
 
 	"tinygo_rk3506/camera"
@@ -64,27 +67,42 @@ func newPage() *page {
 	return p
 }
 
-func (p *page) Mount() { go p.run(p.App()) }
-
 func (p *page) say(app *tw.App, s string) { app.Post(func() { p.status.Set(s) }) }
 
-func (p *page) run(app *tw.App) {
+// run uses the USB port: for the camera, and for a mouse, keyboard or game
+// controller.
+func (p *page) run(app *tw.App, in *input.Devices) {
 	h, err := usb.Open()
-	for err == nil {
-		err = p.show(app, h)
-		println("camera:", err.Error())
-		p.say(app, err.Error())
-		time.Sleep(time.Second)
-		err = nil
+	if err == nil {
+		err = usbinput.Run(h, in, func(d *usb.Device) {
+			c, err := camera.Open(d)
+			if err == camera.ErrNoCamera {
+				return
+			}
+			for ; ; c.Stop() {
+				if err == nil {
+					err = p.show(app, c)
+				}
+				if d.Gone() {
+					c.Stop() // or the next camera gets no stream
+					p.say(app, "Looking for a camera")
+					return
+				}
+				if err != nil {
+					println("camera:", err.Error())
+					p.say(app, err.Error())
+					time.Sleep(time.Second)
+					c.Stop()
+					c, err = camera.Open(d)
+				}
+			}
+		})
 	}
 	p.say(app, err.Error())
 }
 
-func (p *page) show(app *tw.App, h *usb.Host) error {
-	c, err := camera.Find(h)
-	if err != nil {
-		return err
-	}
+// show shows pictures until the switch changes, or there is an error.
+func (p *page) show(app *tw.App, c *camera.Camera) error {
 	var size camera.Size
 	for _, s := range c.Sizes {
 		if s.W == 640 && s.H == 480 {
@@ -99,10 +117,9 @@ func (p *page) show(app *tw.App, h *usb.Host) error {
 	if err := c.Start(size); err != nil {
 		return err
 	}
-	defer c.Stop()
 	since, shown := time.Now(), 0
 	var decoder jpeg.Decoder
-	from := &reader{c: c}
+	from := &reader{}
 	for p.bright.Get() == bright {
 		file, err := c.Next(2 * time.Second)
 		if err != nil {
@@ -115,7 +132,7 @@ func (p *page) show(app *tw.App, h *usb.Host) error {
 			continue
 		}
 		p.busy <- struct{}{} // until the app has taken the last one
-		if err := p.convert(img, c.Poll); err != nil {
+		if err := p.convert(img); err != nil {
 			return err
 		}
 		app.Post(func() {
@@ -130,17 +147,15 @@ func (p *page) show(app *tw.App, h *usb.Host) error {
 			since, shown = time.Now(), 0
 		}
 	}
-	return errors.New("Changing the brightness")
+	return nil
 }
 
-// reader gives the decoder a little at a time, and lets the camera go on.
-type reader struct {
-	b []byte
-	c *camera.Camera
-}
+// reader gives the decoder a little at a time, and lets the other goroutines
+// run in between.
+type reader struct{ b []byte }
 
 func (r *reader) Read(b []byte) (int, error) {
-	r.c.Poll()
+	runtime.Gosched()
 	n := copy(b[:min(len(b), 1024)], r.b)
 	r.b = r.b[n:]
 	if n == 0 {
@@ -151,7 +166,7 @@ func (r *reader) Read(b []byte) (int, error) {
 
 // convert makes p.spare from a picture of any size, by taking the nearest
 // pixel of each.
-func (p *page) convert(img image.Image, poll func()) error {
+func (p *page) convert(img image.Image) error {
 	y, ok := img.(*image.YCbCr)
 	if !ok {
 		return errors.New("camera: the picture has no colours")
@@ -171,7 +186,7 @@ func (p *page) convert(img image.Image, poll func()) error {
 	step := iw << 16 / w
 	for row := range h {
 		if row%60 == 0 {
-			poll()
+			runtime.Gosched()
 		}
 		from := row * ih / h
 		light := y.Y[from*y.YStride:][:iw]
@@ -196,7 +211,11 @@ func main() {
 	println("camera: start")
 	board, err := lyra.Open()
 	if err == nil {
-		err = tw.NewApp(board, board, newPage()).Run()
+		p, in := newPage(), input.New()
+		app := tw.NewApp(board, board, p)
+		app.AddInput(in)
+		go p.run(app, in)
+		err = app.Run()
 	}
 	println("camera:", err.Error())
 }
