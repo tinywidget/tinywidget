@@ -73,7 +73,9 @@ func retheme(w Widget, th *Theme) {
 	case *SingleChildScrollView:
 		if !w.sideways() {
 			w.view.retheme(th)
-			retheme(w.Child, th)
+			if w.Child != nil {
+				retheme(w.Child, th)
+			}
 		}
 	}
 	for i := range w.ChildCount() {

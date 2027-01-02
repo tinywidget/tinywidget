@@ -24,8 +24,13 @@ type source[T comparable] struct {
 // NewValue makes a value that starts as v.
 func NewValue[T comparable](v T) *Value[T] { return &Value[T]{v: v} }
 
-// Get returns the present value.
+// Get returns the present value. That of a nil *Value, which a widget may have
+// been given, is zero.
 func (v *Value[T]) Get() T {
+	if v == nil {
+		var zero T
+		return zero
+	}
 	if v.source.get != nil && v.source.stop == nil {
 		v.v = v.source.get()
 	}

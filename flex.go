@@ -40,6 +40,13 @@ type Row struct {
 	Children           []Widget
 }
 
+// SetChildren puts other children in the place of the present ones, as for a
+// Column.
+func (r *Row) SetChildren(children []Widget) {
+	swapChildren(&r.Node, r.Children, children)
+	r.Children = children
+}
+
 func (r *Row) ChildCount() int      { return len(r.Children) }
 func (r *Row) ChildAt(i int) Widget { return r.Children[i] }
 func (r *Row) Layout(c Constraints) Size {
@@ -54,6 +61,19 @@ type Column struct {
 	MainAxisSize       MainAxisSize
 	Spacing            int
 	Children           []Widget
+}
+
+// SetChildren puts other children in the place of the present ones. Those that
+// are in both stay as they are: a field keeps the keyboard, a list its place.
+// Once the widget is in an app, this is the only way to change Children:
+//
+//	col.SetChildren(append(col.Children, another))
+//
+// To leave some out, make a new slice. slices.Delete and the like change the
+// present one, and then nobody knows what was in it.
+func (r *Column) SetChildren(children []Widget) {
+	swapChildren(&r.Node, r.Children, children)
+	r.Children = children
 }
 
 func (r *Column) ChildCount() int      { return len(r.Children) }

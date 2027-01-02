@@ -1,9 +1,6 @@
 package tinywidget
 
-import (
-	"slices"
-	"time"
-)
+import "time"
 
 // Ticker is a widget that moves by itself. The app calls Tick before every
 // frame while the widget's page can be seen and doesn't slide. dt is the time
@@ -17,17 +14,13 @@ type Ticker interface {
 // mountTicker is for mount.
 func (a *App) mountTicker(w Widget) {
 	if t, ok := w.(Ticker); ok {
-		a.moving = append(a.moving, t)
+		a.moving.add(t)
 	}
 }
 
 func (a *App) unmountTicker(w Widget) {
-	t, ok := w.(Ticker)
-	if !ok {
-		return
-	}
-	if i := slices.Index(a.moving, t); i >= 0 {
-		a.moving = slices.Delete(a.moving, i, i+1)
+	if t, ok := w.(Ticker); ok {
+		a.moving.drop(t)
 	}
 }
 

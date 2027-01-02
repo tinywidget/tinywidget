@@ -42,11 +42,11 @@ type App struct {
 	shown   []*page // the ones that can be seen, lowest first
 	slide   slide
 	snack   snackBar
-	tickers []ticker
-	moving  []Ticker
+	tickers roster[ticker]
+	moving  roster[Ticker]
 
 	buffers [3]buffer // the display's framebuffers, as far as they are known
-	views   []*viewport
+	views   roster[*viewport]
 	spare   [][]uint16 // memory of layers no longer used
 	err     error
 
@@ -110,8 +110,8 @@ func NewApp(d Display, p Pointer, root Widget) *App {
 func (a *App) OnScreen(w Widget) paint.Rect { return a.onScreen(w.Base()) }
 
 func (a *App) onScreen(n *Node) paint.Rect {
-	for _, v := range a.views {
-		if n.layer == &v.layer {
+	for _, v := range a.views.all {
+		if v != nil && n.layer == &v.layer {
 			return n.abs.Add(paint.Point{X: v.node.abs.X0, Y: v.node.abs.Y0 - v.offset})
 		}
 	}
@@ -231,21 +231,24 @@ func (a *App) Step() (drawn bool, err error) {
 		a.focus.blink(now)
 	}
 	if a.slide.page == nil { // a page that slides is only copied
-		for _, t := range a.tickers {
-			if t.Base().layer.shown() {
+		for i := range a.tickers.begin() {
+			if t := a.tickers.all[i]; t != nil && t.Base().layer.shown() {
 				t.tick(now)
 			}
 		}
-		for _, t := range a.moving {
-			if t.Base().layer.shown() {
+		a.tickers.end()
+		for i := range a.moving.begin() {
+			if t := a.moving.all[i]; t != nil && t.Base().layer.shown() {
 				t.Tick(time.Duration(dt * float32(time.Second)))
 			}
 		}
-		for _, v := range a.views {
-			if v.onScreen() {
+		a.moving.end()
+		for i := range a.views.begin() {
+			if v := a.views.all[i]; v != nil && v.onScreen() {
 				v.tick(dt)
 			}
 		}
+		a.views.end()
 	}
 	a.snack.tick(a, now)
 	a.keyboard.tick(now, time.Duration(dt*float32(time.Second)))
@@ -258,11 +261,12 @@ func (a *App) Step() (drawn bool, err error) {
 		p.captureStrips(nil)
 	}
 	a.restoreFocus()
-	for _, v := range a.views {
-		if v.onScreen() {
+	for i := range a.views.begin() {
+		if v := a.views.all[i]; v != nil && v.onScreen() {
 			v.prepare()
 		}
 	}
+	a.views.end()
 	if a.revealFocus { // now that everything has its new place
 		a.revealFocus = false
 		a.showFocus()

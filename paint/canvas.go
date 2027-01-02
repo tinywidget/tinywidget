@@ -1,9 +1,11 @@
 // Package paint draws rectangles, rounded rectangles and text into RGB565
 // pixels. It has no hardware code and allocates nothing while drawing, except
-// once for each new corner radius.
+// for a corner radius that it hasn't seen for a while.
 package paint
 
 import (
+	"slices"
+	"sync"
 	"unsafe"
 
 	"github.com/tinywidget/tinywidget/meter"
@@ -373,9 +375,18 @@ func (c *Canvas) doMask(r Rect, cover []uint8, step, first int, col Color) {
 	}
 }
 
-// corners keeps the coverage of the top left corner for each radius used,
-// from 0 to 32. An app uses only a few different ones.
+// corners keeps the coverage of the top left corner, from 0 to 32, for the
+// radiuses used last. An app uses only a few different ones, except while one
+// grows or shrinks.
 var corners []cornerMask
+
+// cornersLock is for programs with several apps, such as tests. The coverage
+// itself never changes.
+var cornersLock sync.Mutex
+
+// cornerMemory is how many bytes the corners may take. The last two always
+// stay, however big they are, for the two edges of an outline.
+const cornerMemory = 32 << 10
 
 type cornerMask struct {
 	radius int
@@ -383,9 +394,13 @@ type cornerMask struct {
 }
 
 func corner(radius int) []uint8 {
+	cornersLock.Lock()
+	defer cornersLock.Unlock()
 	for i := range corners {
-		if corners[i].radius == radius {
-			return corners[i].a
+		if m := corners[i]; m.radius == radius {
+			copy(corners[1:i+1], corners[:i]) // it is the last one used now
+			corners[0] = m
+			return m.a
 		}
 	}
 	// Count which of 8x8 points in each pixel lie in the circle. Positions
@@ -406,6 +421,14 @@ func corner(radius int) []uint8 {
 			a[y*radius+x] = uint8((n + 1) / 2)
 		}
 	}
-	corners = append(corners, cornerMask{radius, a})
+	corners = slices.Insert(corners, 0, cornerMask{radius, a})
+	size := 0
+	for i, m := range corners {
+		if size += len(m.a); i > 1 && size > cornerMemory {
+			clear(corners[i:])
+			corners = corners[:i]
+			break
+		}
+	}
 	return a
 }

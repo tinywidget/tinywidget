@@ -149,12 +149,20 @@ func (a *App) setInput(in input) {
 	}
 	a.input = in
 	for _, p := range a.pages {
-		if p.at.w != nil {
-			p.at.w.Base().MarkPaint()
-		}
+		p.markFocus()
+	}
+	if a.slide.out { // that page is not among them any more
+		a.slide.page.markFocus()
 	}
 	if a.keyboard.app != nil {
 		a.keyboard.stale = true
+	}
+}
+
+// markFocus repaints the widget that has the focus on p.
+func (p *page) markFocus() {
+	if p.at.w != nil {
+		p.at.w.Base().MarkPaint()
 	}
 }
 
@@ -211,8 +219,8 @@ func (a *App) setPlace(w Widget) {
 
 // viewOf returns the vertical scroll view that w is in, or nil.
 func (a *App) viewOf(w Widget) *viewport {
-	for _, v := range a.views {
-		if w.Base().layer == &v.layer {
+	for _, v := range a.views.all {
+		if v != nil && w.Base().layer == &v.layer {
 			return v
 		}
 	}
@@ -252,6 +260,9 @@ func (a *App) restoreFocus() {
 // gather adds the widgets in w that can have the focus to to, in the order in
 // which Tab goes through them. A ListView stands for its rows.
 func gather(to []Widget, w Widget) []Widget {
+	if w == nil { // a scroll view without a child
+		return to
+	}
 	switch s := w.(type) {
 	case *ListView:
 		return append(to, s)
@@ -477,8 +488,8 @@ func (a *App) scrollPage(p *page, k Key) {
 	case KeyDown:
 		dir = 1
 	}
-	for _, v := range a.views {
-		if v.node.layer.page == p && v.scrollBy(dir) {
+	for _, v := range a.views.all {
+		if v != nil && v.node.layer.page == p && v.scrollBy(dir) {
 			return
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"math/rand"
 	"strconv"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,6 +19,9 @@ import (
 // air is a radio with devices around it. It checks what the host does with it
 // as strictly as the standard allows.
 type air struct {
+	// turns tells the race detector that the test and the host take turns,
+	// which they do by sleeping in a synctest bubble.
+	turns   sync.Mutex
 	t       *testing.T
 	peers   []*peer
 	queue   [][]byte
@@ -110,7 +114,13 @@ func (a *air) done(op uint16, p ...byte) {
 
 func (a *air) later(d time.Duration, f func()) { a.due = append(a.due, due{time.Now().Add(d), f}) }
 
+func (a *air) pass() {
+	a.turns.Lock()
+	a.turns.Unlock()
+}
+
 func (a *air) Receive(buf []byte) (int, error) {
+	a.pass()
 	if a.broken != nil {
 		return 0, a.broken
 	}
@@ -720,12 +730,13 @@ func (b *bench) stop() {
 	for _, p := range b.a.peers {
 		p.handle = 0
 	}
+	b.a.pass()
 	if err := <-b.end; err != ErrGone {
 		b.Error("ended with", err)
 	}
 }
 
-func (b *bench) sleep(d time.Duration) { time.Sleep(d); synctest.Wait() }
+func (b *bench) sleep(d time.Duration) { b.a.pass(); time.Sleep(d); synctest.Wait() }
 
 // connected checks that a peer is there and that its keys arrive.
 func (b *bench) connected(p *peer) {

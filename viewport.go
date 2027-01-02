@@ -2,7 +2,6 @@ package tinywidget
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/tinywidget/tinywidget/paint"
 	"github.com/tinywidget/tinywidget/scroll"
@@ -52,16 +51,11 @@ func (v *viewport) mount(n *Node, src contents) {
 		panic("tinywidget: a scroll view inside another is not supported yet")
 	}
 	v.app, v.node, v.src, v.theme = n.app, n, src, n.theme
-	v.app.views = append(v.app.views, v)
+	v.app.views.add(v)
 }
 
 func (v *viewport) unmount() {
-	for i, o := range v.app.views {
-		if o == v {
-			v.app.views = slices.Delete(v.app.views, i, i+1) // this also clears the last one
-			break
-		}
-	}
+	v.app.views.drop(v)
 	v.app.freeLayer(v.ring.Pix)
 	v.ring, v.slots = paint.Image{}, nil
 }

@@ -1,7 +1,6 @@
 package tinywidget
 
 import (
-	"slices"
 	"time"
 
 	"github.com/tinywidget/tinywidget/paint"
@@ -129,13 +128,9 @@ type ticker interface {
 	tick(now time.Time)
 }
 
-func (a *App) addTicker(t ticker) { a.tickers = append(a.tickers, t) }
+func (a *App) addTicker(t ticker) { a.tickers.add(t) }
 
-func (a *App) dropTicker(t ticker) {
-	if i := slices.Index(a.tickers, t); i >= 0 {
-		a.tickers = slices.Delete(a.tickers, i, i+1)
-	}
-}
+func (a *App) dropTicker(t ticker) { a.tickers.drop(t) }
 
 // CircularProgressIndicator is a ring of dots that turns while something is
 // going on.
@@ -185,7 +180,7 @@ func (p *CircularProgressIndicator) Paint(c *paint.Canvas) {
 // LinearProgressIndicator is a bar that fills up.
 type LinearProgressIndicator struct {
 	Node
-	Value *Value[int] // percent
+	Value *Value[int] // percent; 0 if nil
 	follower[int]
 }
 
@@ -214,6 +209,13 @@ type Stack struct {
 	Children []Widget
 }
 
+// SetChildren puts other children in the place of the present ones, as for a
+// Column.
+func (s *Stack) SetChildren(children []Widget) {
+	swapChildren(&s.Node, s.Children, children)
+	s.Children = children
+}
+
 func (s *Stack) ChildCount() int      { return len(s.Children) }
 func (s *Stack) ChildAt(i int) Widget { return s.Children[i] }
 
@@ -230,16 +232,18 @@ func (s *Stack) Layout(c Constraints) Size {
 // Visibility shows its child, or nothing at all, not even a gap.
 type Visibility struct {
 	Node
-	Visible *Value[bool]
+	Visible *Value[bool] // it is visible if nil
 	Child   Widget
 	shown   bool         // the child is mounted
 	follows *Value[bool] // what it listens to
 }
 
 func (v *Visibility) Mount() {
-	v.shown = v.Visible.Get()
+	v.shown = v.wanted()
 	v.listen(v.Visible)
 }
+
+func (v *Visibility) wanted() bool { return v.Child != nil && (v.Visible == nil || v.Visible.Get()) }
 
 func (v *Visibility) Unmount() { v.listen(nil) }
 
@@ -266,7 +270,7 @@ func (v *Visibility) move(to *Value[bool]) {
 
 // update mounts or unmounts the child. It returns whether it had to.
 func (v *Visibility) update() bool {
-	if v.shown == v.Visible.Get() {
+	if v.shown == v.wanted() {
 		return false
 	}
 	v.shown = !v.shown

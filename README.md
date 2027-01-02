@@ -441,7 +441,8 @@ or Column takes all the room along its direction unless `MainAxisSize` is
 | whether something is there | put it in a `Visibility` and set its value |
 | the rows of a `ListView` | change your data and `ItemCount`, then call `Refresh` |
 | anything else that depends on a `Value`, such as a width | put it in a `ValueListenableBuilder` |
-| any other field of a widget, such as a button's `Label` | set it, then call `MarkLayout` on the widget |
+| which widgets are in a `Row`, `Column` or `Stack` | call its `SetChildren` with a new slice; those that stay keep their state |
+| any other field of a widget, such as a button's `Label`, but not its `Child` or `Children` | set it, then call `MarkLayout` on the widget |
 
 A widget can only be in one place at a time.
 

@@ -4,7 +4,7 @@ import "github.com/tinywidget/tinywidget/paint"
 
 // RepaintAll makes the next frame paint everything afresh.
 func (a *App) RepaintAll() {
-	for _, v := range a.views {
+	for _, v := range a.views.all {
 		v.mark(v.bounds)
 		v.node.MarkPaint()
 	}
@@ -54,7 +54,7 @@ func (s *Sizes) Numbers() [23]*int { return s.numbers() }
 func (c TextCapitalization) After(s string) bool { return c.after(s) }
 
 // Tickers is how many widgets move by themselves.
-func (a *App) Tickers() int { return len(a.tickers) }
+func (a *App) Tickers() int { return len(a.tickers.all) }
 
 // Focused reports whether the keyboard types into the field.
 func (t *TextField) Focused() bool { return t.app != nil && t.app.focus == t }

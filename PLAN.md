@@ -1,8 +1,9 @@
 # Plan: tinywidget, a UI toolkit for TinyGo
 
 Flutter's widgets and layout rules, on microcontrollers with a touchscreen.
-Written 2026-12-23. Nothing here is built yet unless it says "exists". Paths
-such as `ui/canvas.go` and `cmd/desktop` are in `~/src/tinygo_gui_playground`.
+Written 2026-12-23, and built since then; see Milestones for what was measured
+and the README for what there is today. Paths such as `ui/canvas.go` and
+`cmd/desktop` are in `~/src/tinygo_gui_playground`.
 
 ## Goals
 
@@ -15,7 +16,8 @@ such as `ui/canvas.go` and `cmd/desktop` are in `~/src/tinygo_gui_playground`.
    joins and gets an IP address through the ESP-Hosted port.
 
 Not in version 1: multi-touch, complex scripts and right-to-left text,
-gradients, blur, free rotation, screen readers, small SPI or e-paper screens.
+gradients, blur, free rotation, screen readers, e-paper screens. Small SPI
+screens came later; see the README.
 
 ## Name
 
@@ -127,8 +129,8 @@ DMA wait now do.
 
 | Package | Contents | State |
 | --- | --- | --- |
-| `tinywidget` | widgets, layout, gestures, themes, the app | started |
-| `paint` | canvas, clipping, text, rounded rectangles | exists; icons to come |
+| `tinywidget` | widgets, layout, gestures, themes, the app | exists |
+| `paint` | canvas, clipping, text, rounded rectangles, outlines, pictures | exists |
 | `paint/fonts`, `tools/genfont` | the fonts and their generator | exists |
 | `widgettest` | a screen in memory, for tests | exists |
 | `scroll` | scroll physics | exists |
@@ -167,11 +169,11 @@ small program in `cmd/` that shows it.
 
 | Group | Version 1 | Later |
 | --- | --- | --- |
-| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack, Positioned | Wrap, GridView |
+| Layout | Row, Column, Expanded, Spacer, Padding, Center, Align, SizedBox, Container, Card, Stack (with Align; there is no Positioned) | Wrap, GridView |
 | Display | Text, Image, Icon, Divider, CircularProgressIndicator, LinearProgressIndicator | charts |
 | Input | FilledButton, TextButton, IconButton, Checkbox, Switch, TextField | Slider, Radio, DropdownButton |
-| Scrolling | ListView, SingleChildScrollView, ListTile | pull to refresh |
-| Structure | Scaffold, AppBar, Navigator, AlertDialog, SnackBar, Theme | tabs, drawer |
+| Scrolling | ListView, SingleChildScrollView (also sideways), PageView, CollapsingScrollView, ListTile | pull to refresh |
+| Structure | Scaffold, AppBar, `Push` and `Pop` of the App, AlertDialog, SnackBar, Themed | tabs, drawer |
 
 A label is `Text`, a text box is `TextField`, as in Flutter.
 
@@ -323,6 +325,7 @@ Scrolling runs at the display's full 61 fps, but the worst frames are over the
 frame takes 34 ms, because it paints the other framebuffer in full.
 
 Not supported yet: a scroll view inside another, and horizontal scrolling.
+(Since then a horizontal one works, also inside a vertical one.)
 
 Milestone 3, 2026-12-23, `examples/form` on the board, typed on by a simulated
 finger five times a second:

@@ -78,8 +78,8 @@ func (a *App) ScrollMouse(dy int) {
 		a.ScrollAt(a.mouse.at.X, a.mouse.at.Y, dy)
 		return
 	}
-	for _, v := range a.views {
-		if v.node.layer.page == a.top() && v.wheel(dy) {
+	for _, v := range a.views.all {
+		if v != nil && v.node.layer.page == a.top() && v.wheel(dy) {
 			return
 		}
 	}

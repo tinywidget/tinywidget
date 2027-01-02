@@ -207,10 +207,38 @@ func unmount(w Widget) {
 	w.Base().app = nil
 }
 
+// swapChildren mounts and unmounts what it takes for n to have other children.
+func swapChildren(n *Node, old, children []Widget) {
+	if n.app == nil {
+		return // mount does it all later
+	}
+	for _, w := range children {
+		if b := w.Base(); b.app != nil && b.parent == n {
+			b.kept = true
+		}
+	}
+	for _, w := range old {
+		if w == nil {
+			panic("tinywidget: Children was changed before SetChildren; give it a new slice")
+		}
+		if b := w.Base(); b.app != nil && !b.kept { // without an app, it was only just added
+			b.MarkPaint() // what it covered
+			unmount(w)
+		}
+	}
+	for _, w := range children {
+		mount(n.app, n.layer, n, w)
+	}
+	n.markChildren()
+}
+
 // LayoutChild lays w out and returns its size. If nothing in it changed since
 // the last time, that costs almost nothing.
 func LayoutChild(w Widget, c Constraints) Size {
 	n := w.Base()
+	if n.app == nil {
+		panic("tinywidget: a widget was put in another that is already in an app; use SetChildren or a ValueListenableBuilder")
+	}
 	if n.needsLayout || n.cons != c {
 		n.needsLayout, n.cons = false, c
 		n.size = c.Constrain(w.Layout(c))

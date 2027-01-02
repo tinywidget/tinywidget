@@ -88,13 +88,25 @@ func (b *AppBar) Layout(c Constraints) Size {
 		s := LayoutChild(&b.back, loose)
 		PlaceChild(&b.back, grid, (size.H-s.H)/2)
 	}
+	before := b.titleEnd()
 	x := size.W - 2*grid
 	for i := len(b.Actions) - 1; i >= 0; i-- {
 		s := LayoutChild(b.Actions[i], loose)
 		x -= s.W
 		PlaceChild(b.Actions[i], x, (size.H-s.H)/2)
 	}
+	if b.titleEnd() != before {
+		b.needsPaint = true
+	}
 	return size
+}
+
+// titleEnd is where the actions begin.
+func (b *AppBar) titleEnd() int {
+	if len(b.Actions) == 0 {
+		return 0
+	}
+	return b.Actions[0].Base().pos.X
 }
 
 func (b *AppBar) Opaque() bool { return true }

@@ -59,7 +59,10 @@ func (t *Text) Layout(c Constraints) Size {
 		line, rest = f.Line(rest, c.MaxW)
 		lines++
 		if lines == t.MaxLines && rest != "" {
-			w = c.MaxW // cut off, so it needs all there is
+			w = c.MaxW         // cut off, so it needs all there is
+			if c.MaxW == Inf { // then only a newline can have cut it
+				w = f.Width(line) + f.Width("…")
+			}
 			break
 		}
 		w = max(w, f.Width(line))

@@ -217,7 +217,9 @@ func (s *SingleChildScrollView) Mount() {
 		return
 	}
 	s.view.mount(&s.Node, s)
-	mount(s.app, &s.view.layer, nil, s.Child)
+	if s.Child != nil {
+		mount(s.app, &s.view.layer, nil, s.Child)
+	}
 }
 
 func (s *SingleChildScrollView) Unmount() {
@@ -230,7 +232,9 @@ func (s *SingleChildScrollView) Unmount() {
 		s.behind, s.behindOK = paint.Image{}, false
 		return
 	}
-	unmount(s.Child)
+	if s.Child != nil {
+		unmount(s.Child)
+	}
 	s.view.unmount()
 }
 
@@ -345,22 +349,35 @@ func (s *SingleChildScrollView) arrange() {
 		return
 	}
 	s.view.needsLayout = false
-	h := LayoutChild(s.Child, Constraints{s.size.W, s.size.W, 0, Inf}).H
+	h := 0
+	if s.Child != nil {
+		h = LayoutChild(s.Child, Constraints{s.size.W, s.size.W, 0, Inf}).H
+	}
 	if h != s.view.bounds.Y1 || s.view.bounds.X1 != s.size.W {
 		// The scroll bar changes too, and what is past the end.
 		s.view.setHeight(max(h, s.view.bounds.Y1))
 		s.view.repaint()
 	}
-	PlaceChild(s.Child, 0, 0)
-	locate(s.Child, paint.Point{})
+	if s.Child != nil {
+		PlaceChild(s.Child, 0, 0)
+		locate(s.Child, paint.Point{})
+	}
 	s.view.setHeight(h)
 }
 
 func (s *SingleChildScrollView) bind(int, int) {}
 
-func (s *SingleChildScrollView) paint(_ int, clip paint.Rect) { s.app.paint(s.Child, clip) }
+func (s *SingleChildScrollView) paint(_ int, clip paint.Rect) {
+	if s.Child != nil {
+		s.app.paint(s.Child, clip)
+	}
+}
 
-func (s *SingleChildScrollView) hit(p paint.Point, f *found) { hit(s.Child, p, f) }
+func (s *SingleChildScrollView) hit(p paint.Point, f *found) {
+	if s.Child != nil {
+		hit(s.Child, p, f)
+	}
+}
 
 // viewSize is the size of a scroll view, which has to have limits. Without
 // them it would be invisible.

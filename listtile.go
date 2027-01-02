@@ -32,6 +32,7 @@ func (t *ListTile) Layout(c Constraints) Size {
 	th := t.Theme()
 	size := c.Constrain(Size{c.MaxW, th.TileHeight})
 	loose := Constraints{0, size.W / 2, 0, size.H}
+	before := t.sides()
 	if t.Leading != nil {
 		s := LayoutChild(t.Leading, loose)
 		PlaceChild(t.Leading, th.TilePad+max(t.LeadingWidth-s.W, 0)/2, (size.H-s.H)/2)
@@ -40,7 +41,21 @@ func (t *ListTile) Layout(c Constraints) Size {
 		s := LayoutChild(t.Trailing, loose)
 		PlaceChild(t.Trailing, size.W-th.TilePad-s.W, (size.H-s.H)/2)
 	}
+	if t.sides() != before {
+		t.needsPaint = true // the text has more or less room now
+	}
 	return size
+}
+
+// sides is how wide the widgets beside the text are.
+func (t *ListTile) sides() (w [2]int) {
+	if t.Leading != nil {
+		w[0] = t.Leading.Base().size.W
+	}
+	if t.Trailing != nil {
+		w[1] = t.Trailing.Base().size.W
+	}
+	return w
 }
 
 func (t *ListTile) Paint(c *paint.Canvas) {

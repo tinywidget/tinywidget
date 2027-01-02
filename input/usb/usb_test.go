@@ -3,6 +3,7 @@ package usb
 import (
 	"encoding/hex"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -38,7 +39,19 @@ type fakePort struct {
 }
 
 // bus is a Controller with a device or a hub on its port.
+// turns tells the race detector that the test and the code it tests take turns.
+// They do, by sleeping in a synctest bubble, but it only sees that one way.
+// Whoever changes what the other looks at calls pass before it sleeps, and the
+// other one calls it after that.
+type turns struct{ sync.Mutex }
+
+func (t *turns) pass() {
+	t.Lock()
+	t.Unlock()
+}
+
 type bus struct {
+	turns
 	t    *testing.T
 	root *fake
 }
@@ -79,6 +92,7 @@ func (f *fake) find(addr uint8) *fake {
 
 func (b *bus) Transfer(p *Pipe, data []byte, timeout time.Duration) (int, error) {
 	time.Sleep(50 * time.Microsecond)
+	b.pass()
 	f := b.root.find(p.Address)
 	if f == nil || f.dead {
 		return 0, ErrBus

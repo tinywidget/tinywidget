@@ -13,7 +13,7 @@ import (
 func TestOnDevice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// A loudspeaker's interfaces, without what only audio knows.
-		b := &bus{t, &fake{speed: Full, name: "Speaker", config: "090400000001010000090401000001020000090401010101020000" + "07050109c00001"}}
+		b := &bus{t: t, root: &fake{speed: Full, name: "Speaker", config: "090400000001010000090401000001020000090401010101020000" + "07050109c00001"}}
 		h := New(b)
 		h.in = input.New()
 		var got *Connected

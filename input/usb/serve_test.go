@@ -10,11 +10,15 @@ import (
 
 // shared is a Device that another driver has found.
 type shared struct {
+	*turns
 	d    *device
 	gone bool
 }
 
-func (s *shared) Gone() bool { return s.gone }
+func (s *shared) Gone() bool {
+	s.pass()
+	return s.gone
+}
 func (s *shared) ControlIn(requestType, request uint8, value, index uint16, data []byte) (int, error) {
 	return s.d.controlIn(requestType, request, value, index, data)
 }
@@ -48,7 +52,8 @@ func TestServe(t *testing.T) {
 		t.Run(f.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f.restart()
-				h := New(&bus{t: t, root: f})
+				b := &bus{t: t, root: f}
+				h := New(b)
 				d := &device{h: h, speed: f.speed, ep0: 8}
 				if err := d.identify(); err != nil {
 					t.Fatal(err)
@@ -57,12 +62,13 @@ func TestServe(t *testing.T) {
 				if _, err := d.controlIn(0x80, 6, 2<<8, 0, config); err != nil {
 					t.Fatal(err)
 				}
-				s, in := &shared{d: d}, input.New()
+				s, in := &shared{turns: &b.turns, d: d}, input.New()
 				result := make(chan error, 1)
+				sleep := func(d time.Duration) { b.pass(); time.Sleep(d); synctest.Wait() }
 				go func() {
 					result <- Serve(in, s, Descriptor{Vendor: f.vendor, Product: f.product, Name: d.name, Config: config, Speed: f.speed})
 				}()
-				time.Sleep(time.Second)
+				sleep(time.Second)
 				if f == camera {
 					if err := <-result; err != ErrOther {
 						t.Error(err)
@@ -73,10 +79,11 @@ func TestServe(t *testing.T) {
 				want(t, in, f.name+";")
 				if f == xbox {
 					f.in = [][]byte{{0, 20, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
-					time.Sleep(100 * time.Millisecond)
+					sleep(100 * time.Millisecond)
 					pad(t, in, input.Gamepad{Buttons: input.A})
 				}
 				s.gone = true
+				b.pass()
 				if err := <-result; err != nil {
 					t.Error(err)
 				}
@@ -87,8 +94,9 @@ func TestServe(t *testing.T) {
 				go func() {
 					result <- Serve(in, s, Descriptor{Vendor: f.vendor, Product: f.product, Name: d.name, Config: config, Speed: f.speed})
 				}()
-				time.Sleep(time.Second)
+				sleep(time.Second)
 				f.bad = 1000
+				b.pass()
 				if err := <-result; err != ErrBus {
 					t.Error(err)
 				}
